@@ -706,6 +706,39 @@
     }
 
     .custom-actions .btn { flex: 1; }
+    .admin-mode-status {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      margin: 0 0 8px;
+      padding: 7px 10px;
+      border: 1px solid rgba(15, 118, 110, 0.28);
+      border-radius: 10px;
+      background: var(--primary-light);
+      color: var(--primary);
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+    }
+    [data-theme="dark"] .admin-mode-status { background: #123b39; color: #99f6e4; }
+    .admin-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      margin: 0 0 12px;
+      border: 1px solid rgba(15, 118, 110, 0.22);
+      border-radius: 14px;
+      background: var(--primary-light);
+      color: var(--text);
+      font-size: 0.82rem;
+    }
+    .admin-toolbar p { color: var(--muted); line-height: 1.55; }
+    .admin-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .admin-toolbar-actions .btn { flex: 1; min-width: 125px; }
+    .admin-mark { color: var(--primary); font-size: 0.74rem; font-weight: 700; }
+    [data-theme="dark"] .admin-toolbar { background: rgba(15, 118, 110, 0.16); }
 
     .btn-danger-inline {
       background: var(--closed-bg);
@@ -727,134 +760,6 @@
     .modal-close:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
-    }
-
-    /* الخريطة التفاعلية */
-    .map-toolbar {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
-    }
-
-    .map-toolbar .btn {
-      padding: 8px 12px;
-      font-size: 0.8rem;
-    }
-
-    .map-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-      gap: 8px;
-    }
-
-    .map-wrap {
-      position: relative;
-      z-index: 1;
-      isolation: isolate;
-      border-radius: var(--radius);
-      overflow: hidden;
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow);
-      background: var(--surface);
-      margin-bottom: 12px;
-    }
-
-    .map-canvas {
-      width: 100%;
-      height: 58vh;
-      min-height: 340px;
-      max-height: 520px;
-      background: var(--bg);
-    }
-
-    .picker-map {
-      width: 100%;
-      height: 220px;
-      background: var(--bg);
-    }
-
-    .map-overlay-msg {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 20px;
-      gap: 10px;
-      background: var(--surface);
-      color: var(--muted);
-      font-size: 0.88rem;
-      z-index: 5;
-    }
-
-    .map-pin {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      color: #fff;
-      font-size: 1rem;
-      border: 2.5px solid #fff;
-      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
-    }
-
-    .user-pin {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: #2563EB;
-      border: 3px solid #fff;
-      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25);
-    }
-
-    [data-theme="dark"] .leaflet-tile-pane {
-      filter: invert(100%) hue-rotate(180deg) brightness(0.92) contrast(0.9);
-    }
-
-    .leaflet-popup-content-wrapper,
-    .leaflet-popup-tip {
-      background: var(--surface) !important;
-      color: var(--text) !important;
-      box-shadow: var(--shadow) !important;
-    }
-
-    .leaflet-popup-content {
-      margin: 12px 14px !important;
-      font-family: "IBM Plex Sans Arabic", system-ui, sans-serif !important;
-      direction: rtl;
-      text-align: right;
-      min-width: 185px;
-    }
-
-    .map-popup-title {
-      font-weight: 700;
-      font-size: 0.92rem;
-      margin-bottom: 3px;
-    }
-
-    .map-popup-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .map-popup-actions {
-      display: flex;
-      gap: 6px;
-    }
-
-    .map-popup-actions .btn {
-      padding: 6px 10px;
-      font-size: 0.76rem;
-      flex: 1;
     }
 
     .dist-badge {
@@ -921,7 +826,18 @@
       <button class="btn btn-call" id="updateBtn" style="flex:none; padding:7px 14px; font-size:0.8rem;">تحديث</button>
     </div>
 
-    <!-- PWA Install Banner (Android / Desktop Chrome) -->
+    <div id="adminModeStatus" class="admin-mode-status hidden" role="status">🛠️ وضع الإدارة مفعّل، التغييرات على جهازك فقط</div>
+    <section id="adminToolbar" class="admin-toolbar hidden" aria-label="إدارة نسخة هذا الجهاز">
+      <div><strong>وضع الإدارة على هذا الجهاز</strong><p>تعديلاتك وحذف الخدمات محفوظة محلياً هنا فقط. المستخدمون الآخرون لن يروا هذه التغييرات. نزّل data.json بعد المراجعة، ثم انشره بنفسك إذا أردت تطبيقها على الجميع.</p><small>لتشغيله لاحقاً: اضغط 5 مرات بسرعة على العنوان الكبير أعلى الصفحة.</small></div>
+      <div class="admin-toolbar-actions">
+        <button type="button" class="btn btn-call" id="exportDataBtn">⬇️ تنزيل data.json</button>
+        <button type="button" class="btn btn-soft" id="resetOverridesBtn">إلغاء كل التعديلات المحلية</button>
+        <button type="button" class="btn btn-soft" id="exitAdminBtn">إيقاف وضع الإدارة</button>
+      </div>
+      <small id="adminChangeCount">لا توجد تغييرات محلية.</small>
+    </section>
+
+    <!-- PWA Install Prompt (Android / Desktop Chrome) -->
     <div id="installBanner" class="install-banner hidden">
       <span>📲 ثبّت دليل مشتول على موبايلك للأوفلاين</span>
       <div class="install-banner-actions">
@@ -981,31 +897,6 @@
       <div class="cats-full-grid" id="catsTabGrid"></div>
     </section>
 
-    <!-- Map Tab -->
-    <section id="tab-map" class="hidden">
-      <div class="section-title">
-        <span>خريطة مشتول السوق</span>
-        <button type="button" id="mapShowAllBtn" class="link-btn hidden">عرض الكل</button>
-      </div>
-      <div class="map-toolbar">
-        <button type="button" class="btn btn-call" id="mapLocateBtn" style="flex:none;">📍 موقعي</button>
-        <button type="button" class="btn btn-soft" id="mapCenterBtn">🏙️ مشتول</button>
-        <button type="button" class="btn btn-soft" id="mapFitBtn">🔍 احتواء الكل</button>
-      </div>
-      <div class="filters" id="mapCatPills"></div>
-      <div class="map-meta">
-        <span id="mapStatusText">جاري تجهيز الخريطة...</span>
-      </div>
-      <div class="map-wrap">
-        <div id="mapCanvas" class="map-canvas" aria-label="خريطة خدمات مشتول السوق"></div>
-        <div id="mapOverlay" class="map-overlay-msg hidden">
-          <span id="mapOverlayText">الخريطة تحتاج إنترنت لعرض الشوارع — تقدر تستخدم البحث والقائمة أوفلاين.</span>
-          <button type="button" class="btn btn-call" id="mapRetryBtn" style="flex:none;">إعادة المحاولة</button>
-        </div>
-      </div>
-      <div id="mapNoCoordsNote" class="form-card hidden" style="font-size:0.83rem; color:var(--muted);"></div>
-    </section>
-
     <!-- Favorites Tab -->
     <section id="tab-favorites" class="hidden">
       <div class="section-title">
@@ -1058,23 +949,16 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="fMapsUrl">رابط خرائط جوجل (اختياري)</label>
+          <label for="fMapsUrl">رابط المكان على خرائط Google (اختياري)</label>
           <input class="form-control" id="fMapsUrl" type="url" dir="ltr" style="text-align:right;" placeholder="https://maps.app.goo.gl/..." />
         </div>
         <div class="loc-box">
-          <div style="font-size:0.82rem; font-weight:600;">الموقع على الخريطة (اختياري)</div>
+          <div style="font-size:0.82rem; font-weight:600;">إحداثيات الموقع (اختياري)</div>
           <div class="loc-actions">
             <button type="button" class="btn btn-soft" id="fUseMyLocBtn">📍 موقعي الحالي</button>
-            <button type="button" class="btn btn-soft" id="fPickMapBtn">🗺️ اختار من الخريطة</button>
             <button type="button" class="btn btn-soft hidden" id="fClearLocBtn">مسح الموقع</button>
           </div>
-          <div id="fLocStatus" class="loc-status">تقدر تلصق رابط خرائط جوجل فيه إحداثيات أو تضغط على الخريطة.</div>
-          <div id="pickerMapWrap" class="map-wrap hidden" style="margin-top:10px; margin-bottom:0;">
-            <div id="pickerMapCanvas" class="picker-map" aria-label="اختر موقع الخدمة على الخريطة"></div>
-            <div id="pickerOverlay" class="map-overlay-msg hidden">
-              <span>تحديد الموقع من الخريطة يحتاج إنترنت.</span>
-            </div>
-          </div>
+          <div id="fLocStatus" class="loc-status">الصق رابطاً من خرائط Google لقراءة الإحداثيات تلقائياً، أو استخدم موقعك الحالي.</div>
         </div>
         <div class="checkbox-row">
           <label class="checkbox-label">
@@ -1119,9 +1003,6 @@
     <button type="button" class="nav-item" data-tab="cats">
       <span class="nav-icon" aria-hidden="true">📂</span><span>الأقسام</span>
     </button>
-    <button type="button" class="nav-item" data-tab="map">
-      <span class="nav-icon" aria-hidden="true">🗺️</span><span>الخريطة</span>
-    </button>
     <button type="button" class="nav-item" data-tab="favorites">
       <span class="nav-icon" aria-hidden="true">❤️</span><span>المفضلة</span>
     </button>
@@ -1151,10 +1032,6 @@
       { id: 'shops', name: 'محلات', emoji: '🛍️', desc: 'مطاعم، سوبرماركت، خدمات', color: '#DB2777' },
       { id: 'gov', name: 'مواصلات وحكومي', emoji: '🏛️', desc: 'مواقف، قطارات، مصالح حكومية', color: '#475569' }
     ];
-
-    const MASHTOUL_CENTER = [30.3606, 31.3775];
-    const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
 
     const DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
@@ -1208,6 +1085,9 @@
       services: [],
       emergency: [],
       customServices: Array.isArray(safeReadJSON('dalil_custom_services', [])) ? safeReadJSON('dalil_custom_services', []) : [],
+      adminOverrides: (() => { const value = safeReadJSON('dalil_admin_overrides', {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; })(),
+      adminMode: safeGet('dalil_admin_mode') === '1',
+      sourceData: null,
       favorites: Array.isArray(safeReadJSON('dalil_favorites', [])) ? safeReadJSON('dalil_favorites', []) : [],
       activeCat: 'all',
       activeFilter: 'all',
@@ -1362,8 +1242,65 @@
       return parts.length ? parts.join(' • ') : 'غير محدد';
     }
 
+    function mergeAdminOverride(service) {
+      const patch = state.adminOverrides[service.id];
+      const merged = { ...service };
+      if (!patch || typeof patch !== 'object' || patch._deleted) return merged;
+      for (const [key, value] of Object.entries(patch)) {
+        if (key === '_deleted') continue;
+        if (value === null) delete merged[key];
+        else merged[key] = value;
+      }
+      return merged;
+    }
+
     function getAllServices() {
-      return [...state.customServices, ...state.services];
+      const published = state.services.flatMap((service) => {
+        const patch = state.adminOverrides[service.id];
+        if ((patch && patch._deleted) || service.deleted === true) return [];
+        return [mergeAdminOverride(service)];
+      });
+      return [...state.customServices, ...published];
+    }
+
+    function renderAdminToolbar() {
+      $('adminToolbar').classList.toggle('hidden', !state.adminMode);
+      $('adminModeStatus').classList.toggle('hidden', !state.adminMode);
+      const count = Object.keys(state.adminOverrides).length;
+      $('adminChangeCount').textContent = count ? `تغييرات محلية على ${count} خدمة.` : 'لا توجد تغييرات محلية.';
+      $('exportDataBtn').disabled = count === 0;
+      $('resetOverridesBtn').disabled = count === 0;
+    }
+
+    function setAdminMode(enabled) {
+      state.adminMode = Boolean(enabled);
+      safeSet('dalil_admin_mode', state.adminMode ? '1' : '0');
+      render();
+      showToast(state.adminMode ? 'وضع الإدارة محلي على هذا الجهاز فقط' : 'تم إيقاف وضع الإدارة');
+    }
+
+    function exportCorrectedData() {
+      const source = state.sourceData && typeof state.sourceData === 'object' ? state.sourceData : FALLBACK_DATA;
+      const services = state.services.map((service) => {
+        const patch = state.adminOverrides[service.id];
+        const merged = mergeAdminOverride(service);
+        if (patch && patch._deleted) {
+          merged.deleted = true;
+          merged.deletedAt = patch.deletedAt || new Date().toISOString().slice(0, 10);
+        }
+        return merged;
+      });
+      const output = { ...source, services };
+      const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      const objectURL = URL.createObjectURL(blob);
+      link.href = objectURL;
+      link.download = 'data.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+      showToast(`تم تنزيل data.json وفيه ${services.length} خدمة ✓`);
     }
 
     function getCategoryLabel(catId) {
@@ -1381,6 +1318,7 @@
         if (!res.ok) throw new Error('network');
         const data = await res.json();
         safeWriteJSON('dalil_data_cache', data);
+        state.sourceData = data;
         state.services = Array.isArray(data.services) ? data.services : [];
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
         statusEl.textContent = `محدّث: ${data.lastUpdated || 'الآن'}`;
@@ -1388,6 +1326,7 @@
       } catch {
         const cached = safeReadJSON('dalil_data_cache', null);
         const data = cached && typeof cached === 'object' ? cached : FALLBACK_DATA;
+        state.sourceData = data;
         state.services = Array.isArray(data.services) ? data.services : [];
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
         statusEl.textContent = cached ? 'نسخة أوفلاين محفوظة' : 'بيانات مبدئية (أوفلاين)';
@@ -1503,12 +1442,12 @@
       return extractCoordsFromMapsUrl(s.mapsUrl);
     }
 
-    function getDirectionsURL(s) {
-      const explicit = safeURL(s.mapsUrl);
-      if (explicit) return explicit;
+    function getGoogleMapsURL(s) {
       const coords = getServiceCoords(s);
-      if (coords) return `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`;
-      return '';
+      const query = coords
+        ? `${coords.lat},${coords.lng}`
+        : `${s.name || ''} ${s.address || ''} مشتول السوق`.trim();
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     }
 
     function distanceMeters(lat1, lng1, lat2, lng2) {
@@ -1616,158 +1555,6 @@
       `;
     }
 
-    function renderMapCatPills() {
-      const pillsEl = $('mapCatPills');
-      if (!pillsEl) return;
-      const items = [
-        { id: 'all', name: 'الكل', emoji: '✨' },
-        ...CATEGORIES
-      ];
-      pillsEl.innerHTML = items.map((c) => `
-        <button type="button" class="pill ${state.activeCat === c.id ? 'active' : ''}" data-map-cat="${escapeHTML(c.id)}">${c.emoji} ${escapeHTML(c.name)}</button>
-      `).join('');
-      $('mapShowAllBtn').classList.toggle('hidden', state.activeCat === 'all');
-    }
-
-    // تحميل مكتبة Leaflet عند الحاجة فقط (لتظل الصفحة خفيفة وتعمل أوفلاين)
-    let leafletPromise = null;
-    function loadLeaflet() {
-      if (window.L) return Promise.resolve(window.L);
-      if (leafletPromise) return leafletPromise;
-      leafletPromise = new Promise((resolve, reject) => {
-        if (!navigator.onLine) {
-          leafletPromise = null;
-          reject(new Error('offline'));
-          return;
-        }
-        if (!document.querySelector('link[data-leaflet-css]')) {
-          const link = document.createElement('link');
-          link.rel = 'stylesheet';
-          link.href = LEAFLET_CSS;
-          link.setAttribute('data-leaflet-css', '1');
-          document.head.appendChild(link);
-        }
-        const script = document.createElement('script');
-        script.src = LEAFLET_JS;
-        script.async = true;
-        script.onload = () => window.L ? resolve(window.L) : reject(new Error('leaflet-missing'));
-        script.onerror = () => {
-          leafletPromise = null;
-          reject(new Error('leaflet-load-error'));
-        };
-        document.head.appendChild(script);
-      });
-      return leafletPromise;
-    }
-
-    let mainMap = null;
-    let mainMarkersLayer = null;
-    let userMarker = null;
-    let pickerMap = null;
-    let pickerMarker = null;
-
-    function getCategoryMeta(catId) {
-      return CATEGORIES.find((c) => c.id === catId) || { name: 'أخرى', emoji: '📍', color: '#0F766E' };
-    }
-
-    async function renderMap(fitAll = false) {
-      renderMapCatPills();
-      const filtered = filterList(getAllServices());
-      const withCoords = filtered.map((s) => ({ service: s, coords: getServiceCoords(s) })).filter((x) => x.coords);
-      const missingCount = filtered.length - withCoords.length;
-
-      $('mapStatusText').textContent = filtered.length
-        ? `عرض ${withCoords.length} من ${filtered.length} خدمة لها موقع على الخريطة`
-        : 'مفيش خدمات حالياً — أضف خدمة وحدد موقعها على الخريطة';
-
-      const noteEl = $('mapNoCoordsNote');
-      if (missingCount > 0) {
-        noteEl.textContent = `ملحوظة: فيه ${missingCount} خدمة بدون إحداثيات (تقدر تفتحها وتضغط تعديل لتحديد موقعها على الخريطة).`;
-        noteEl.classList.remove('hidden');
-      } else {
-        noteEl.classList.add('hidden');
-      }
-
-      if (!navigator.onLine) {
-        $('mapOverlayText').textContent = 'الخريطة تحتاج إنترنت لعرض الشوارع — تقدر تستخدم البحث والقائمة أوفلاين.';
-        $('mapOverlay').classList.remove('hidden');
-        return;
-      }
-
-      let L;
-      try {
-        L = await loadLeaflet();
-      } catch {
-        $('mapOverlayText').textContent = 'تعذّر تحميل الخريطة حالياً — تأكد من الإنترنت وجرّب مرة تانية.';
-        $('mapOverlay').classList.remove('hidden');
-        return;
-      }
-      $('mapOverlay').classList.add('hidden');
-
-      if (!mainMap) {
-        mainMap = L.map('mapCanvas', { zoomControl: true }).setView(MASHTOUL_CENTER, 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap'
-        }).addTo(mainMap);
-        mainMarkersLayer = L.layerGroup().addTo(mainMap);
-      }
-
-      setTimeout(() => { if (mainMap) mainMap.invalidateSize(); }, 60);
-      mainMarkersLayer.clearLayers();
-
-      const bounds = [];
-      withCoords.forEach(({ service: s, coords }) => {
-        const meta = getCategoryMeta(s.category);
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="map-pin" style="background:${meta.color};">${meta.emoji}</div>`,
-          iconSize: [34, 34],
-          iconAnchor: [17, 17],
-          popupAnchor: [0, -16]
-        });
-        const dist = getServiceDistance(s);
-        const dirUrl = getDirectionsURL(s);
-        const popupHTML = `
-          <div>
-            <div class="map-popup-title">${escapeHTML(s.name)}</div>
-            <div class="map-popup-sub">
-              ${escapeHTML(s.specialty)}
-              ${dist !== null ? ` • 📍 ${escapeHTML(formatDistance(dist))}` : ''}
-            </div>
-            <div class="map-popup-actions">
-              <button type="button" class="btn btn-call" data-detail="${escapeHTML(s.id)}">التفاصيل</button>
-              ${dirUrl ? `<a class="btn btn-soft" href="${escapeHTML(dirUrl)}" target="_blank" rel="noopener">اتجاهات</a>` : ''}
-            </div>
-          </div>
-        `;
-        L.marker([coords.lat, coords.lng], { icon }).bindPopup(popupHTML).addTo(mainMarkersLayer);
-        bounds.push([coords.lat, coords.lng]);
-      });
-
-      if (state.userLocation) {
-        const uIcon = L.divIcon({
-          className: '',
-          html: '<div class="user-pin" title="موقعك الحالي"></div>',
-          iconSize: [16, 16],
-          iconAnchor: [8, 8]
-        });
-        if (userMarker) userMarker.remove();
-        userMarker = L.marker([state.userLocation.lat, state.userLocation.lng], { icon: uIcon })
-          .bindPopup('<div class="map-popup-title">موقعك الحالي</div>')
-          .addTo(mainMap);
-        bounds.push([state.userLocation.lat, state.userLocation.lng]);
-      }
-
-      if (fitAll && bounds.length) {
-        if (bounds.length === 1) {
-          mainMap.setView(bounds[0], 16);
-        } else {
-          mainMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
-        }
-      }
-    }
-
     function updateFormLocUI(lat, lng, note = '') {
       const hasCoords = isValidCoords(Number(lat), Number(lng)) && lat !== '' && lng !== '';
       $('fLat').value = hasCoords ? Number(lat).toFixed(6) : '';
@@ -1783,62 +1570,8 @@
       }
     }
 
-    function setPickerPin(lat, lng) {
-      if (!pickerMap || !window.L) return;
-      if (pickerMarker) {
-        pickerMarker.setLatLng([lat, lng]);
-      } else {
-        pickerMarker = window.L.marker([lat, lng], { draggable: true }).addTo(pickerMap);
-        pickerMarker.on('dragend', () => {
-          const p = pickerMarker.getLatLng();
-          updateFormLocUI(p.lat, p.lng, `تم تحديد الموقع: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} ✓`);
-        });
-      }
-      pickerMap.setView([lat, lng], Math.max(pickerMap.getZoom(), 15));
-    }
-
-    async function openPickerMap() {
-      $('pickerMapWrap').classList.remove('hidden');
-      if (!navigator.onLine) {
-        $('pickerOverlay').classList.remove('hidden');
-        return;
-      }
-      let L;
-      try {
-        L = await loadLeaflet();
-      } catch {
-        $('pickerOverlay').classList.remove('hidden');
-        return;
-      }
-      $('pickerOverlay').classList.add('hidden');
-
-      const latVal = $('fLat').value;
-      const lngVal = $('fLng').value;
-      const hasExisting = latVal !== '' && lngVal !== '' && isValidCoords(Number(latVal), Number(lngVal));
-      const start = hasExisting
-        ? [Number(latVal), Number(lngVal)]
-        : (state.userLocation ? [state.userLocation.lat, state.userLocation.lng] : MASHTOUL_CENTER);
-
-      if (!pickerMap) {
-        pickerMap = L.map('pickerMapCanvas', { zoomControl: true }).setView(start, 15);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap'
-        }).addTo(pickerMap);
-        pickerMap.on('click', (ev) => {
-          updateFormLocUI(ev.latlng.lat, ev.latlng.lng);
-          setPickerPin(ev.latlng.lat, ev.latlng.lng);
-        });
-      }
-      setTimeout(() => {
-        if (!pickerMap) return;
-        pickerMap.invalidateSize();
-        if (hasExisting) setPickerPin(Number(latVal), Number(lngVal));
-        else pickerMap.setView(start, 15);
-      }, 80);
-    }
-
     function render() {
+      renderAdminToolbar();
       renderDutyHero();
       renderCategories();
 
@@ -1876,11 +1609,6 @@
         ? favItems.map(serviceCardHTML).join('')
         : `<div class="empty"><p>لسه مفيش أرقام محفوظة في المفضلة.</p></div>`;
 
-      if (state.tab === 'map') {
-        renderMap(false);
-      } else {
-        renderMapCatPills();
-      }
     }
 
     function selectCategory(id, switchHome = false) {
@@ -1987,7 +1715,7 @@
     }
 
     const HISTORY_STATE_KEY = '__dalilMashtoul';
-    const APP_TABS = new Set(['home', 'cats', 'map', 'favorites', 'add']);
+    const APP_TABS = new Set(['home', 'cats', 'favorites', 'add']);
 
     function appHistory(entry = history.state) {
       return entry && typeof entry === 'object' ? entry[HISTORY_STATE_KEY] : null;
@@ -2050,10 +1778,11 @@
       if (!s) return;
       const tel = formatTelNumber(s.phone);
       const wa = formatWhatsAppNumber(s.phone, s.whatsapp);
-      const maps = getDirectionsURL(s);
-      const coords = getServiceCoords(s);
+      const maps = getGoogleMapsURL(s);
       const dist = getServiceDistance(s);
       const local = isCustomService(s);
+      const adminEditable = state.adminMode && !local;
+      const hasLocalOverride = !local && Boolean(state.adminOverrides[s.id]);
       const hours = formatHoursText(s);
       const confirmingDelete = state.confirmDeleteId === s.id;
       const reportMsg = encodeURIComponent(
@@ -2066,6 +1795,7 @@
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <h3>${escapeHTML(s.name)}</h3>
             ${local ? '<span class="badge local">محفوظ على جهازك</span>' : ''}
+            ${hasLocalOverride ? '<span class="admin-mark">تعديل محلي</span>' : ''}
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
             ${statusBadgeHTML(s)}
@@ -2082,19 +1812,19 @@
         <div class="detail-actions">
           <a class="btn btn-call" href="tel:${escapeHTML(tel)}">📞 اتصال</a>
           ${wa ? `<a class="btn btn-wa" style="width:auto; padding:0 14px;" href="https://wa.me/${escapeHTML(wa)}" target="_blank" rel="noopener">واتساب</a>` : ''}
-          ${maps ? `<a class="btn btn-maps" href="${escapeHTML(maps)}" target="_blank" rel="noopener">📍 اتجاهات</a>` : ''}
-          ${coords ? `<button type="button" class="btn btn-soft" data-show-on-map="${escapeHTML(s.id)}">🗺️ على الخريطة</button>` : ''}
+          <a class="btn btn-maps" href="${escapeHTML(maps)}" target="_blank" rel="noopener">📍 الموقع على خرائط Google</a>
           <button type="button" class="btn btn-soft" data-copy-phone="${escapeHTML(s.phone)}">نسخ</button>
           <button type="button" class="btn btn-soft" data-share="${escapeHTML(s.id)}" title="مشاركة" aria-label="مشاركة">🔗</button>
         </div>
-        ${local ? `
+        ${local || adminEditable ? `
           <div class="custom-actions">
             <button type="button" class="btn btn-soft" data-edit="${escapeHTML(s.id)}">✏️ تعديل</button>
             <button type="button" class="btn btn-danger-inline" data-delete="${escapeHTML(s.id)}">
-              ${confirmingDelete ? 'تأكيد الحذف نهائياً؟' : '🗑️ حذف'}
+              ${confirmingDelete ? (local ? 'تأكيد الحذف من جهازك؟' : 'تأكيد الحذف من التصدير؟') : '🗑️ حذف'}
             </button>
           </div>
-          <button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-copy-json="${escapeHTML(s.id)}">📋 نسخ بصيغة JSON</button>
+          ${local ? `<button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-copy-json="${escapeHTML(s.id)}">📋 نسخ بصيغة JSON</button>` : ''}
+          ${adminEditable && hasLocalOverride ? `<button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-reset-override="${escapeHTML(s.id)}">↩️ استرجاع بيانات النشر الأصلية</button>` : ''}
         ` : ''}
         ${ADMIN_WHATSAPP_SET
           ? `<a class="btn-danger-soft" style="display:block; text-align:center; text-decoration:none;" href="https://wa.me/${ADMIN_WHATSAPP}?text=${reportMsg}" target="_blank" rel="noopener">
@@ -2143,11 +1873,6 @@
       $('addForm').reset();
       $('fEditId').value = '';
       updateFormLocUI('', '');
-      $('pickerMapWrap').classList.add('hidden');
-      if (pickerMarker && pickerMap) {
-        pickerMarker.remove();
-        pickerMarker = null;
-      }
       $('addFormTitle').textContent = 'أضف خدمة أو محل';
       $('fSubmitBtn').textContent = 'إضافة للدليل';
       $('fCancelEditBtn').classList.add('hidden');
@@ -2155,8 +1880,8 @@
     }
 
     function startEditService(id) {
-      const s = state.customServices.find((item) => item.id === id);
-      if (!s) return;
+      const s = getAllServices().find((item) => item.id === id);
+      if (!s || (!isCustomService(s) && !state.adminMode)) return;
       closeModal({ skipHistory: true });
       $('fEditId').value = s.id;
       $('fName').value = s.name || '';
@@ -2169,7 +1894,6 @@
       const coords = getServiceCoords(s);
       if (coords) updateFormLocUI(coords.lat, coords.lng);
       else updateFormLocUI('', '');
-      $('pickerMapWrap').classList.add('hidden');
       $('f24h').checked = Boolean(s.is24Hours);
       $('fDelivery').checked = Boolean(s.delivery);
       $('fOpen').value = s.openHours?.open || '';
@@ -2188,12 +1912,20 @@
         openDetailModal(id);
         return;
       }
-      state.customServices = state.customServices.filter((s) => s.id !== id);
+      const isLocal = state.customServices.some((service) => service.id === id);
+      if (isLocal) {
+        state.customServices = state.customServices.filter((service) => service.id !== id);
+        safeWriteJSON('dalil_custom_services', state.customServices);
+      } else if (state.adminMode && state.services.some((service) => service.id === id)) {
+        state.adminOverrides[id] = { ...(state.adminOverrides[id] || {}), _deleted: true, deletedAt: new Date().toISOString().slice(0, 10) };
+        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+      } else {
+        return;
+      }
       state.favorites = state.favorites.filter((fid) => fid !== id);
-      safeWriteJSON('dalil_custom_services', state.customServices);
       safeWriteJSON('dalil_favorites', state.favorites);
       closeModal({ skipHistory: true });
-      showToast('تم حذف الخدمة من جهازك');
+      showToast(isLocal ? 'تم حذف الخدمة من جهازك' : 'اتسجل الحذف محلياً، وسيظهر في ملف التصدير فقط');
       render();
     }
 
@@ -2207,13 +1939,11 @@
       state.tab = tab;
       document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
       $('tab-home').classList.toggle('hidden', tab !== 'home');
-      $('searchSection').classList.toggle('hidden', tab !== 'home' && tab !== 'map');
+      $('searchSection').classList.toggle('hidden', tab !== 'home');
       $('tab-cats').classList.toggle('hidden', tab !== 'cats');
-      $('tab-map').classList.toggle('hidden', tab !== 'map');
       $('tab-favorites').classList.toggle('hidden', tab !== 'favorites');
       $('tab-add').classList.toggle('hidden', tab !== 'add');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      if (tab === 'map') renderMap(true);
     }
 
     function applyTheme(isDark) {
@@ -2238,29 +1968,8 @@
       const catBtn = e.target.closest('[data-cat]');
       if (catBtn) { selectCategory(catBtn.dataset.cat, false); return; }
 
-      const mapCatBtn = e.target.closest('[data-map-cat]');
-      if (mapCatBtn) {
-        state.activeCat = mapCatBtn.dataset.mapCat;
-        renderMap(true);
-        return;
-      }
-
       const catJumpBtn = e.target.closest('[data-cat-jump]');
       if (catJumpBtn) { selectCategory(catJumpBtn.dataset.catJump, true); return; }
-
-      const showOnMap = e.target.closest('[data-show-on-map]');
-      if (showOnMap) {
-        const s = getAllServices().find((item) => item.id === showOnMap.dataset.showOnMap);
-        const coords = getServiceCoords(s);
-        closeModal({ skipHistory: true });
-        switchTab('map');
-        if (coords) {
-          setTimeout(() => {
-            if (mainMap) mainMap.setView([coords.lat, coords.lng], 17);
-          }, 220);
-        }
-        return;
-      }
 
       const detailCard = e.target.closest('[data-detail]');
       if (detailCard) { openDetailModal(detailCard.dataset.detail); return; }
@@ -2276,6 +1985,16 @@
 
       const deleteBtn = e.target.closest('[data-delete]');
       if (deleteBtn) { deleteCustomService(deleteBtn.dataset.delete); return; }
+
+      const resetOverride = e.target.closest('[data-reset-override]');
+      if (resetOverride) {
+        delete state.adminOverrides[resetOverride.dataset.resetOverride];
+        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+        closeModal({ skipHistory: true });
+        render();
+        showToast('تم استرجاع بيانات الخدمة الأصلية ✓');
+        return;
+      }
 
       const copyJsonModal = e.target.closest('[data-copy-json]');
       if (copyJsonModal) {
@@ -2349,25 +2068,6 @@
       });
     });
 
-    $('mapLocateBtn').addEventListener('click', () => {
-      requestUserLocation((loc) => {
-        renderMap(false);
-        if (mainMap) mainMap.setView([loc.lat, loc.lng], 15);
-        showToast('تم تحديد موقعك على الخريطة ✓');
-      });
-    });
-
-    $('mapCenterBtn').addEventListener('click', () => {
-      if (mainMap) mainMap.setView(MASHTOUL_CENTER, 14);
-    });
-
-    $('mapFitBtn').addEventListener('click', () => renderMap(true));
-    $('mapRetryBtn').addEventListener('click', () => renderMap(true));
-    $('mapShowAllBtn').addEventListener('click', () => {
-      state.activeCat = 'all';
-      renderMap(true);
-    });
-
     $('showAllCatBtn').addEventListener('click', () => {
       state.activeCat = 'all';
       render();
@@ -2387,6 +2087,31 @@
 
     $('refreshBtn').addEventListener('click', () => loadServicesData(true));
 
+    let adminTapCount = 0;
+    let adminTapTimer = null;
+    $('greetingText').addEventListener('click', () => {
+      adminTapCount += 1;
+      clearTimeout(adminTapTimer);
+      if (adminTapCount >= 5) {
+        adminTapCount = 0;
+        setAdminMode(!state.adminMode);
+        return;
+      }
+      adminTapTimer = window.setTimeout(() => { adminTapCount = 0; }, 1400);
+    });
+
+    $('exitAdminBtn').addEventListener('click', () => setAdminMode(false));
+    $('exportDataBtn').addEventListener('click', exportCorrectedData);
+
+    $('resetOverridesBtn').addEventListener('click', () => {
+      if (!Object.keys(state.adminOverrides).length) return;
+      if (!window.confirm('إلغاء كل التعديلات والحذوف المحلية؟')) return;
+      state.adminOverrides = {};
+      safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+      render();
+      showToast('تم استرجاع بيانات النشر الأصلية ✓');
+    });
+
     $('themeBtn').addEventListener('click', () => {
       const nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
       applyTheme(nextDark);
@@ -2402,32 +2127,16 @@
       const extracted = extractCoordsFromMapsUrl(val);
       if (extracted) {
         updateFormLocUI(extracted.lat, extracted.lng, `تم استخراج الإحداثيات من الرابط: ${extracted.lat.toFixed(5)}, ${extracted.lng.toFixed(5)} ✓`);
-        if (pickerMap) setPickerPin(extracted.lat, extracted.lng);
       }
     });
 
     $('fUseMyLocBtn').addEventListener('click', () => {
       requestUserLocation((loc) => {
         updateFormLocUI(loc.lat, loc.lng, `تم استخدام موقعك الحالي: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)} ✓`);
-        if (!$('pickerMapWrap').classList.contains('hidden')) setPickerPin(loc.lat, loc.lng);
       });
     });
 
-    $('fPickMapBtn').addEventListener('click', () => {
-      if ($('pickerMapWrap').classList.contains('hidden')) {
-        openPickerMap();
-      } else {
-        $('pickerMapWrap').classList.add('hidden');
-      }
-    });
-
-    $('fClearLocBtn').addEventListener('click', () => {
-      updateFormLocUI('', '');
-      if (pickerMarker && pickerMap) {
-        pickerMarker.remove();
-        pickerMarker = null;
-      }
-    });
+    $('fClearLocBtn').addEventListener('click', () => updateFormLocUI('', ''));
 
     $('fCancelEditBtn').addEventListener('click', resetAddForm);
 
@@ -2463,7 +2172,10 @@
         return;
       }
 
+      const existingItem = editId ? getAllServices().find((service) => service.id === editId) : null;
+      const publishedEdit = Boolean(editId && state.services.some((service) => service.id === editId));
       const item = {
+        ...(existingItem || {}),
         id: editId || ('custom-' + Date.now()),
         name,
         category,
@@ -2472,11 +2184,13 @@
         phone,
         is24Hours,
         delivery,
-        verified: false,
+        verified: existingItem ? Boolean(existingItem.verified) : false,
         updatedAt: new Date().toISOString().slice(0, 10)
       };
       if (whatsapp) item.whatsapp = whatsapp;
+      else delete item.whatsapp;
       if (mapsUrl) item.mapsUrl = mapsUrl;
+      else delete item.mapsUrl;
       if (isValidCoords(lat, lng)) {
         item.lat = Number(lat.toFixed(6));
         item.lng = Number(lng.toFixed(6));
@@ -2485,21 +2199,49 @@
         if (extracted) {
           item.lat = Number(extracted.lat.toFixed(6));
           item.lng = Number(extracted.lng.toFixed(6));
+        } else {
+          delete item.lat;
+          delete item.lng;
         }
       }
-      if (!is24Hours && openVal && closeVal) {
+      if (is24Hours) {
+        item.openHours = null;
+      } else if (openVal && closeVal) {
         item.openHours = { open: openVal, close: closeVal };
+      } else {
+        item.openHours = null;
       }
 
-      if (editId) {
-        const idx = state.customServices.findIndex((s) => s.id === editId);
-        if (idx > -1) state.customServices[idx] = item;
-        else state.customServices.unshift(item);
+      if (publishedEdit) {
+        const patch = {
+          name: item.name,
+          category: item.category,
+          specialty: item.specialty,
+          address: item.address,
+          phone: item.phone,
+          is24Hours: item.is24Hours,
+          delivery: item.delivery,
+          updatedAt: item.updatedAt,
+          whatsapp: item.whatsapp || null,
+          mapsUrl: item.mapsUrl || null,
+          lat: item.lat ?? null,
+          lng: item.lng ?? null,
+          openHours: item.openHours ?? null
+        };
+        state.adminOverrides[editId] = patch;
+        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+        state.lastSavedService = { ...existingItem, ...item };
       } else {
-        state.customServices.unshift(item);
+        if (editId) {
+          const idx = state.customServices.findIndex((s) => s.id === editId);
+          if (idx > -1) state.customServices[idx] = item;
+          else state.customServices.unshift(item);
+        } else {
+          state.customServices.unshift(item);
+        }
+        safeWriteJSON('dalil_custom_services', state.customServices);
+        state.lastSavedService = item;
       }
-      safeWriteJSON('dalil_custom_services', state.customServices);
-      state.lastSavedService = item;
 
       const hoursLine = formatHoursText(item);
       const coordsLine = (item.lat !== undefined && item.lng !== undefined) ? `\nالإحداثيات: ${item.lat}, ${item.lng}` : '';
