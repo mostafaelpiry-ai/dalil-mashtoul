@@ -1216,7 +1216,8 @@
       search: '',
       tab: 'home',
       lastSavedService: null,
-      confirmDeleteId: null
+      confirmDeleteId: null,
+      detailModalId: null
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1393,6 +1394,10 @@
         if (showFeedback) showToast('تعمل بالنسخة المحفوظة أوفلاين');
       }
       render();
+      const nav = appHistory();
+      if (nav?.type === 'tab' && APP_TABS.has(nav.tab)) {
+        switchTab(nav.tab, { fromPopstate: true });
+      }
       openDeepLinkedService();
     }
 
@@ -1981,16 +1986,42 @@
       }
     }
 
-    function closeModal() {
+    const HISTORY_STATE_KEY = '__dalilMashtoul';
+    const APP_TABS = new Set(['home', 'cats', 'map', 'favorites', 'add']);
+
+    function appHistory(entry = history.state) {
+      return entry && typeof entry === 'object' ? entry[HISTORY_STATE_KEY] : null;
+    }
+
+    function appHistoryURL() {
+      return `${window.location.pathname}${window.location.search}`;
+    }
+
+    function writeAppHistory(nav, method = 'pushState', url = appHistoryURL()) {
+      const current = history.state && typeof history.state === 'object' ? history.state : {};
+      const next = { ...current, [HISTORY_STATE_KEY]: nav };
+      if (method === 'replaceState') history.replaceState(next, '', url);
+      else history.pushState(next, '', url);
+    }
+
+    function closeModal({ fromPopstate = false, skipHistory = false } = {}) {
+      const nav = appHistory();
+      if (!fromPopstate && !skipHistory && state.detailModalId && nav?.type === 'detail' && nav.id === state.detailModalId) {
+        history.back();
+        return;
+      }
       $('modalBackdrop').classList.remove('open');
       state.confirmDeleteId = null;
-      if (window.location.hash.startsWith('#service=')) {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
+      state.detailModalId = null;
+      if (window.location.hash.startsWith('#service=') || nav?.type === 'detail') {
+        if (fromPopstate) history.replaceState(history.state, '', appHistoryURL());
+        else writeAppHistory({ type: 'tab', tab: state.tab }, 'replaceState', appHistoryURL());
       }
     }
 
     function openEmergencyModal() {
       state.confirmDeleteId = null;
+      state.detailModalId = null;
       $('modalContent').innerHTML = `
         <div class="modal-handle"></div>
         <div class="modal-header">
@@ -2013,7 +2044,8 @@
       $('modalBackdrop').classList.add('open');
     }
 
-    function openDetailModal(id) {
+    function openDetailModal(id, options = {}) {
+      const fromPopstate = options.fromPopstate === true;
       const s = getAllServices().find((item) => item.id === id);
       if (!s) return;
       const tel = formatTelNumber(s.phone);
@@ -2072,9 +2104,19 @@
               ⚠️ الرقم مش شغال أو الميعاد اتغير؟ بلّغنا
             </button>`}
       `;
+      state.detailModalId = s.id;
       $('modalBackdrop').classList.add('open');
-      if (window.location.hash !== `#service=${encodeURIComponent(s.id)}`) {
-        history.replaceState(null, '', `#service=${encodeURIComponent(s.id)}`);
+      const serviceHash = `#service=${encodeURIComponent(s.id)}`;
+      const serviceURL = `${window.location.pathname}${window.location.search}${serviceHash}`;
+      const nav = appHistory();
+      if (fromPopstate) {
+        if (window.location.hash !== serviceHash) {
+          writeAppHistory({ type: 'detail', id: s.id, tab: state.tab }, 'replaceState', serviceURL);
+        }
+      } else if (nav?.type !== 'detail' || nav.id !== s.id) {
+        writeAppHistory({ type: 'detail', id: s.id, tab: state.tab }, 'pushState', serviceURL);
+      } else if (window.location.hash !== serviceHash) {
+        writeAppHistory({ type: 'detail', id: s.id, tab: state.tab }, 'replaceState', serviceURL);
       }
     }
 
@@ -2083,9 +2125,18 @@
       const rawId = window.location.hash.slice('#service='.length);
       let id = rawId;
       try { id = decodeURIComponent(rawId); } catch {}
-      if (getAllServices().some((s) => s.id === id)) {
-        openDetailModal(id);
+      if (!getAllServices().some((s) => s.id === id)) return;
+
+      const nav = appHistory();
+      if (nav?.type === 'detail' && nav.id === id) {
+        const tab = APP_TABS.has(nav.tab) ? nav.tab : 'home';
+        switchTab(tab, { fromPopstate: true });
+        openDetailModal(id, { fromPopstate: true });
+        return;
       }
+
+      writeAppHistory({ type: 'tab', tab: state.tab }, 'replaceState', appHistoryURL());
+      openDetailModal(id);
     }
 
     function resetAddForm() {
@@ -2106,7 +2157,7 @@
     function startEditService(id) {
       const s = state.customServices.find((item) => item.id === id);
       if (!s) return;
-      closeModal();
+      closeModal({ skipHistory: true });
       $('fEditId').value = s.id;
       $('fName').value = s.name || '';
       $('fCategory').value = s.category || 'doctors';
@@ -2141,12 +2192,18 @@
       state.favorites = state.favorites.filter((fid) => fid !== id);
       safeWriteJSON('dalil_custom_services', state.customServices);
       safeWriteJSON('dalil_favorites', state.favorites);
-      closeModal();
+      closeModal({ skipHistory: true });
       showToast('تم حذف الخدمة من جهازك');
       render();
     }
 
-    function switchTab(tab) {
+    function switchTab(tab, options = {}) {
+      const fromPopstate = options.fromPopstate === true;
+      if (!APP_TABS.has(tab)) return;
+      if (state.tab !== tab && !fromPopstate) {
+        if (state.detailModalId) closeModal({ skipHistory: true });
+        writeAppHistory({ type: 'tab', tab }, 'pushState', appHistoryURL());
+      }
       state.tab = tab;
       document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
       $('tab-home').classList.toggle('hidden', tab !== 'home');
@@ -2195,7 +2252,7 @@
       if (showOnMap) {
         const s = getAllServices().find((item) => item.id === showOnMap.dataset.showOnMap);
         const coords = getServiceCoords(s);
-        closeModal();
+        closeModal({ skipHistory: true });
         switchTab('map');
         if (coords) {
           setTimeout(() => {
@@ -2246,6 +2303,21 @@
     });
 
     window.addEventListener('hashchange', openDeepLinkedService);
+
+    window.addEventListener('popstate', (event) => {
+      const nav = appHistory(event.state);
+      if (nav?.type === 'detail' && nav.id) {
+        const tab = APP_TABS.has(nav.tab) ? nav.tab : 'home';
+        switchTab(tab, { fromPopstate: true });
+        openDetailModal(nav.id, { fromPopstate: true });
+        return;
+      }
+      if ($('modalBackdrop').classList.contains('open')) {
+        closeModal({ fromPopstate: true });
+      }
+      const tab = nav?.type === 'tab' && APP_TABS.has(nav.tab) ? nav.tab : 'home';
+      switchTab(tab, { fromPopstate: true });
+    });
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));

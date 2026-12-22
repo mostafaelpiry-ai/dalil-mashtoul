@@ -1,6 +1,6 @@
 /* دليل مشتول — service worker
    بيحفظ هيكل التطبيق والبيانات للأوفلاين. غيّر CACHE_VERSION مع كل نشر. */
-const CACHE_VERSION = 'dalil-mashtoul-v4';
+const CACHE_VERSION = 'dalil-mashtoul-v5';
 const SHELL = [
   './',
   './index.html',
@@ -30,7 +30,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
+    event.waitUntil(self.skipWaiting());
   }
 });
 
