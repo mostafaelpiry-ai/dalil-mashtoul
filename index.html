@@ -737,6 +737,13 @@
     .admin-toolbar p { color: var(--muted); line-height: 1.55; }
     .admin-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .admin-toolbar-actions .btn { flex: 1; min-width: 125px; }
+    .admin-undo-list { display: grid; gap: 6px; max-height: 170px; overflow-y: auto; }
+    .admin-undo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+    .admin-undo-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .admin-undo-row .btn { flex: 0 0 auto; min-width: 64px; min-height: 34px; padding: 5px 10px; }
+    .form-validation-error { margin: 10px 0; padding: 10px 12px; border: 1px solid #fca5a5; border-radius: 10px; background: #fff1f2; color: #991b1b; font-size: 0.84rem; line-height: 1.55; }
+    [data-theme="dark"] .form-validation-error { background: #451a1a; color: #fecaca; }
+    .form-control[aria-invalid="true"] { border-color: #dc2626; box-shadow: 0 0 0 1px #dc2626; }
     .admin-mark { color: var(--primary); font-size: 0.74rem; font-weight: 700; }
     [data-theme="dark"] .admin-toolbar { background: rgba(15, 118, 110, 0.16); }
 
@@ -831,10 +838,13 @@
       <div><strong>وضع الإدارة على هذا الجهاز</strong><p>تعديلاتك وحذف الخدمات محفوظة محلياً هنا فقط. المستخدمون الآخرون لن يروا هذه التغييرات. نزّل data.json بعد المراجعة، ثم انشره بنفسك إذا أردت تطبيقها على الجميع.</p><small>لتشغيله لاحقاً: اضغط 5 مرات بسرعة على العنوان الكبير أعلى الصفحة.</small></div>
       <div class="admin-toolbar-actions">
         <button type="button" class="btn btn-call" id="exportDataBtn">⬇️ تنزيل data.json</button>
+        <button type="button" class="btn btn-soft" id="importDataBtn">📂 استرجاع ملف محفوظ</button>
+        <input type="file" id="importDataFile" class="hidden" accept=".json,application/json" />
         <button type="button" class="btn btn-soft" id="resetOverridesBtn">إلغاء كل التعديلات المحلية</button>
         <button type="button" class="btn btn-soft" id="exitAdminBtn">إيقاف وضع الإدارة</button>
       </div>
       <small id="adminChangeCount">لا توجد تغييرات محلية.</small>
+      <div id="adminUndoList" class="admin-undo-list" aria-label="تعديلات محلية يمكنك التراجع عنها"></div>
     </section>
 
     <!-- PWA Install Prompt (Android / Desktop Chrome) -->
@@ -881,7 +891,8 @@
         <button type="button" class="pill active" data-filter="all">الكل</button>
         <button type="button" class="pill" id="nearestPill">📍 الأقرب ليا</button>
         <button type="button" class="pill" data-filter="open">مفتوح الآن</button>
-        <button type="button" class="pill" data-filter="delivery">توصيل / منزلي</button>
+        <button type="button" class="pill hidden" id="deliveryPill" data-filter="delivery">توصيل</button>
+        <button type="button" class="pill hidden" id="homeServicePill" data-filter="homeService">خدمة منزلية</button>
         <button type="button" class="pill" data-filter="verified">موثوق</button>
       </div>
 
@@ -950,7 +961,7 @@
         </div>
         <div class="form-group">
           <label for="fMapsUrl">رابط المكان على خرائط Google (اختياري)</label>
-          <input class="form-control" id="fMapsUrl" type="url" dir="ltr" style="text-align:right;" placeholder="https://maps.app.goo.gl/..." />
+          <input class="form-control" id="fMapsUrl" type="text" inputmode="url" dir="ltr" style="text-align:right;" placeholder="https://maps.app.goo.gl/..." />
         </div>
         <div class="loc-box">
           <div style="font-size:0.82rem; font-weight:600;">إحداثيات الموقع (اختياري)</div>
@@ -967,7 +978,11 @@
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="fDelivery" />
-            <span>توصيل / خدمة منزلية</span>
+            <span>توصيل (المحل يوصّل)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="fHomeService" />
+            <span>خدمة منزلية (مقدم الخدمة ييجي لك)</span>
           </label>
         </div>
         <div class="form-row" id="hoursRow">
@@ -980,6 +995,7 @@
             <input class="form-control" id="fClose" type="time" />
           </div>
         </div>
+        <div id="formValidationError" class="form-validation-error hidden" role="alert" aria-live="assertive"></div>
         <div class="form-actions">
           <button type="submit" id="fSubmitBtn" class="btn btn-call" style="flex:1;">إضافة للدليل</button>
           <button type="button" id="fCancelEditBtn" class="btn btn-soft hidden">إلغاء</button>
@@ -1189,6 +1205,215 @@
       return h * 60 + min;
     }
 
+    // Egyptian mobile ranges and geographic area-code lengths follow the NTRA numbering-plan notices published by ITU.
+    const EGYPT_LANDLINE_NSNS = {
+      '2': [9], '3': [8], '13': [9], '40': [9], '45': [9], '46': [9], '47': [9],
+      '48': [9], '50': [9], '55': [9], '57': [8, 9], '62': [9], '64': [9],
+      '65': [9], '66': [9], '68': [9], '69': [9], '82': [9], '84': [9], '86': [9],
+      '88': [9], '92': [9], '93': [9], '95': [9], '96': [9], '97': [9]
+    };
+
+    function getEgyptianNationalNumber(value) {
+      const raw = toLatinDigits(String(value ?? '')).trim();
+      if (!raw || !/^\+?[\d\s().-]+$/.test(raw)) return '';
+      let digits = raw.replace(/\D/g, '');
+      if (raw.startsWith('+')) {
+        if (!digits.startsWith('20')) return '';
+        digits = digits.slice(2);
+      } else if (digits.startsWith('00')) {
+        digits = digits.slice(2);
+        if (!digits.startsWith('20')) return '';
+        digits = digits.slice(2);
+      } else if (digits.startsWith('20') && (digits.length === 12 || digits.length === 11)) {
+        digits = digits.slice(2);
+      }
+      if (digits.startsWith('0')) digits = digits.slice(1);
+      return digits;
+    }
+
+    function isValidEgyptianMobile(value) {
+      return /^1[0125]\d{8}$/.test(getEgyptianNationalNumber(value));
+    }
+
+    function isValidEgyptianPhone(value) {
+      const nsn = getEgyptianNationalNumber(value);
+      if (/^1[0125]\d{8}$/.test(nsn)) return true;
+      return Object.entries(EGYPT_LANDLINE_NSNS).some(([area, lengths]) => {
+        if (!nsn.startsWith(area)) return false;
+        return lengths.includes(nsn.length);
+      });
+    }
+
+    function isGoogleMapsURL(value) {
+      try {
+        const url = new URL(String(value || '').trim());
+        if (url.protocol !== 'https:' || url.username || url.password) return false;
+        const host = url.hostname.toLowerCase();
+        if (host === 'maps.app.goo.gl') return url.pathname.length > 1;
+        if (host === 'goo.gl') return url.pathname.startsWith('/maps/');
+        if (host === 'maps.google.com') return true;
+        const googleHost = host === 'google.com' || host === 'www.google.com';
+        return googleHost && /^\/maps(?:\/|$)/.test(url.pathname);
+      } catch {
+        return false;
+      }
+    }
+
+    function setFormValidationErrors(errors, invalidIds = []) {
+      const errorEl = $('formValidationError');
+      document.querySelectorAll('#addForm .form-control[aria-invalid="true"]').forEach((el) => el.removeAttribute('aria-invalid'));
+      for (const id of invalidIds) $(id)?.setAttribute('aria-invalid', 'true');
+      errorEl.textContent = errors.join(' ');
+      errorEl.classList.toggle('hidden', errors.length === 0);
+    }
+
+    function localEgyptDate() {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+      return `${values.year}-${values.month}-${values.day}`;
+    }
+
+    function bumpDataVersion(version) {
+      const match = String(version || '1.0.0').match(/^(\d+)\.(\d+)\.(\d+)(.*)$/);
+      if (!match) return `${String(version || '1.0.0')}.1`;
+      return `${match[1]}.${match[2]}.${Number(match[3]) + 1}${match[4]}`;
+    }
+
+    function stableDataEqual(a, b) {
+      const normalize = (value) => {
+        if (Array.isArray(value)) return value.map(normalize);
+        if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalize(value[key])]));
+        return value;
+      };
+      return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+    }
+
+    function reconcileAdminOverrides(services = state.services) {
+      let changed = false;
+      for (const [id, originalPatch] of Object.entries(state.adminOverrides)) {
+        const published = services.find((service) => service.id === id);
+        if (!published || !originalPatch || typeof originalPatch !== 'object') continue;
+        if (originalPatch._deleted) {
+          if (published.deleted === true) {
+            delete state.adminOverrides[id];
+            changed = true;
+          }
+          continue;
+        }
+        const patch = { ...originalPatch };
+        for (const [key, value] of Object.entries(patch)) {
+          if (key === 'deletedAt') continue;
+          const equal = value === null
+            ? !Object.prototype.hasOwnProperty.call(published, key) || published[key] === null
+            : Object.prototype.hasOwnProperty.call(published, key) && stableDataEqual(value, published[key]);
+          if (equal) {
+            delete patch[key];
+            changed = true;
+          }
+        }
+        if (Object.keys(patch).length) {
+          const hasContentChange = Object.keys(patch).some((key) => key !== 'updatedAt' && key !== 'deletedAt');
+          if (!hasContentChange && Object.prototype.hasOwnProperty.call(patch, 'updatedAt')) {
+            delete patch.updatedAt;
+            changed = true;
+          }
+        }
+        if (!Object.keys(patch).length) {
+          delete state.adminOverrides[id];
+          changed = true;
+        } else if (Object.keys(patch).length !== Object.keys(originalPatch).length) {
+          state.adminOverrides[id] = patch;
+        }
+      }
+      if (changed) safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+    }
+
+    function compareDataVersions(a, b) {
+      const parse = (value) => {
+        const m = String(value || '').match(/^(\d+)\.(\d+)\.(\d+)/);
+        return m ? m.slice(1).map(Number) : null;
+      };
+      const left = parse(a);
+      const right = parse(b);
+      if (!left || !right) return null;
+      for (let i = 0; i < 3; i += 1) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
+      return 0;
+    }
+
+    function overridesFromImportedData(imported) {
+      if (!imported || typeof imported !== 'object' || !Array.isArray(imported.services) || !imported.services.length) {
+        return { ok: false, error: 'الملف لازم يكون data.json وفيه قائمة الخدمات.' };
+      }
+      const seen = new Set();
+      const byId = new Map();
+      for (const service of imported.services) {
+        if (!service || typeof service !== 'object' || typeof service.id !== 'string' || !service.id.trim()) {
+          return { ok: false, error: 'فيه خدمة ناقصها رقم مميز في الملف.' };
+        }
+        if (seen.has(service.id)) {
+          return { ok: false, error: `رقم الخدمة المكرر في الملف: ${service.id}. ما اتعملش أي تغيير.` };
+        }
+        seen.add(service.id);
+        byId.set(service.id, service);
+      }
+      const versionComparison = compareDataVersions(imported.version, state.sourceData?.version);
+      const canRestoreOmissions = versionComparison !== null && versionComparison >= 0;
+      const optionalFields = ['whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours', 'shifts', 'days', 'delivery', 'homeService', 'is24Hours', 'verified'];
+      const overrides = {};
+      let matched = 0;
+      for (const published of state.services) {
+        const saved = byId.get(published.id);
+        if (!saved) continue;
+        matched += 1;
+        const patch = {};
+        if (saved.deleted === true) {
+          patch._deleted = true;
+          patch.deletedAt = saved.deletedAt || localEgyptDate();
+        } else {
+          for (const [key, value] of Object.entries(saved)) {
+            if (key === 'id' || key === 'deleted' || key === 'deletedAt') continue;
+            if (!Object.prototype.hasOwnProperty.call(published, key) || !stableDataEqual(value, published[key])) patch[key] = value;
+          }
+          if (canRestoreOmissions) {
+            for (const key of optionalFields) {
+              if (!Object.prototype.hasOwnProperty.call(saved, key) && Object.prototype.hasOwnProperty.call(published, key)) {
+                patch[key] = null;
+              }
+            }
+          }
+        }
+        if (Object.keys(patch).length) {
+          const hasContentChange = Object.keys(patch).some((key) => key !== 'updatedAt' && key !== 'deletedAt');
+          if (!hasContentChange) delete patch.updatedAt;
+        }
+        if (Object.keys(patch).length) overrides[published.id] = patch;
+      }
+      if (!matched) return { ok: false, error: 'الملف مفيهوش خدمات من الدليل الحالي، ما اتعملش أي تغيير.' };
+      return { ok: true, overrides, matched, unmatched: imported.services.length - matched };
+    }
+
+    async function importSavedDataFile(file) {
+      try {
+        const imported = JSON.parse(await file.text());
+        const result = overridesFromImportedData(imported);
+        if (!result.ok) {
+          showToast(result.error);
+          return;
+        }
+        const currentCount = Object.keys(state.adminOverrides).length;
+        if (currentCount && !window.confirm(`استرجاع الملف هيستبدل التعديلات المحلية الحالية على ${currentCount} خدمة. نكمل؟`)) return;
+        const serialized = JSON.stringify(result.overrides);
+        localStorage.setItem('dalil_admin_overrides', serialized);
+        if (localStorage.getItem('dalil_admin_overrides') !== serialized) throw new Error('storage');
+        state.adminOverrides = result.overrides;
+        render();
+        const suffix = result.unmatched ? `، وتجاهلنا ${result.unmatched} خدمة مش موجودة في النسخة الحالية` : '';
+        showToast(`استرجعنا تعديلات ${Object.keys(result.overrides).length} خدمة${suffix} ✓`);
+      } catch {
+        showToast('ما قدرناش نقرأ الملف أو نحفظه. تأكد أنه data.json ومساحة الجهاز فيها مكان.');
+      }
+    }
+
     function getServiceShifts(s) {
       if (Array.isArray(s.shifts) && s.shifts.length) {
         return s.shifts.filter((sh) => parseTimeToMins(sh?.open) !== null && parseTimeToMins(sh?.close) !== null);
@@ -1266,10 +1491,19 @@
     function renderAdminToolbar() {
       $('adminToolbar').classList.toggle('hidden', !state.adminMode);
       $('adminModeStatus').classList.toggle('hidden', !state.adminMode);
-      const count = Object.keys(state.adminOverrides).length;
+      const entries = Object.entries(state.adminOverrides);
+      const count = entries.length;
       $('adminChangeCount').textContent = count ? `تغييرات محلية على ${count} خدمة.` : 'لا توجد تغييرات محلية.';
       $('exportDataBtn').disabled = count === 0;
       $('resetOverridesBtn').disabled = count === 0;
+      const undoList = $('adminUndoList');
+      undoList.classList.toggle('hidden', count === 0);
+      undoList.innerHTML = entries.map(([id, patch]) => {
+        const original = state.services.find((service) => service.id === id);
+        const name = original?.name || patch?.name || id;
+        const deleted = Boolean(patch?._deleted);
+        return `<div class="admin-undo-row"><span>${escapeHTML(name)}${deleted ? ' · محذوف محلياً' : ''}</span><button type="button" class="btn btn-soft" data-undo-override="${escapeHTML(id)}" aria-label="رجّع ${escapeHTML(name)}">رجّع</button></div>`;
+      }).join('');
     }
 
     function setAdminMode(enabled) {
@@ -1290,7 +1524,7 @@
         }
         return merged;
       });
-      const output = { ...source, services };
+      const output = { ...source, version: bumpDataVersion(source.version), lastUpdated: localEgyptDate(), services };
       const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
       const objectURL = URL.createObjectURL(blob);
@@ -1321,6 +1555,7 @@
         state.sourceData = data;
         state.services = Array.isArray(data.services) ? data.services : [];
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
+        reconcileAdminOverrides(state.services);
         statusEl.textContent = `محدّث: ${data.lastUpdated || 'الآن'}`;
         if (showFeedback) showToast('تم تحديث البيانات بنجاح ✓');
       } catch {
@@ -1329,6 +1564,7 @@
         state.sourceData = data;
         state.services = Array.isArray(data.services) ? data.services : [];
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
+        reconcileAdminOverrides(state.services);
         statusEl.textContent = cached ? 'نسخة أوفلاين محفوظة' : 'بيانات مبدئية (أوفلاين)';
         if (showFeedback) showToast('تعمل بالنسخة المحفوظة أوفلاين');
       }
@@ -1501,6 +1737,7 @@
         if (state.activeCat !== 'all' && s.category !== state.activeCat) return false;
         if (state.activeFilter === 'open' && getOpenStatus(s) !== 'open') return false;
         if (state.activeFilter === 'delivery' && !s.delivery) return false;
+        if (state.activeFilter === 'homeService' && !s.homeService) return false;
         if (state.activeFilter === 'verified' && !s.verified) return false;
         if (q) {
           const text = normalizeArabic(`${s.name || ''} ${s.specialty || ''} ${s.address || ''} ${getCategoryLabel(s.category)}`);
@@ -1582,6 +1819,21 @@
       $('nearestPill').classList.toggle('active', state.sortByNearest);
 
       const all = getAllServices();
+      const q = normalizeArabic(state.search);
+      const scopedServices = all.filter((service) => {
+        if (state.activeCat !== 'all' && service.category !== state.activeCat) return false;
+        if (!q) return true;
+        const text = normalizeArabic(`${service.name || ''} ${service.specialty || ''} ${service.address || ''} ${getCategoryLabel(service.category)}`);
+        return text.includes(q);
+      });
+      const hasDelivery = scopedServices.some((service) => Boolean(service.delivery));
+      const hasHomeService = scopedServices.some((service) => Boolean(service.homeService));
+      $('deliveryPill').classList.toggle('hidden', !hasDelivery);
+      $('homeServicePill').classList.toggle('hidden', !hasHomeService);
+      if ((state.activeFilter === 'delivery' && !hasDelivery) || (state.activeFilter === 'homeService' && !hasHomeService)) {
+        state.activeFilter = 'all';
+      }
+      document.querySelectorAll('.pill[data-filter]').forEach((pill) => pill.classList.toggle('active', pill.dataset.filter === state.activeFilter));
       const filtered = filterList(all);
       $('resultsCount').textContent = `${filtered.length} نتيجة`;
       if (filtered.length) {
@@ -1681,6 +1933,7 @@
         phone: s.phone,
         is24Hours: Boolean(s.is24Hours),
         delivery: Boolean(s.delivery),
+        homeService: Boolean(s.homeService),
         verified: Boolean(s.verified),
         updatedAt: s.updatedAt || new Date().toISOString().slice(0, 10)
       };
@@ -1772,6 +2025,12 @@
       $('modalBackdrop').classList.add('open');
     }
 
+    function buildServiceReportURL(service) {
+      if (!ADMIN_WHATSAPP_SET || !service) return '';
+      const message = `بلاغ تعديل من دليل مشتول:\nالخدمة: ${service.name || ''}\nالرقم الحالي: ${service.phone || ''}\nالمشكلة: (الرقم مش شغال / الميعاد اتغير / العنوان اتغير)`;
+      return `https://wa.me/${ADMIN_WHATSAPP}?text=${encodeURIComponent(message)}`;
+    }
+
     function openDetailModal(id, options = {}) {
       const fromPopstate = options.fromPopstate === true;
       const s = getAllServices().find((item) => item.id === id);
@@ -1785,9 +2044,7 @@
       const hasLocalOverride = !local && Boolean(state.adminOverrides[s.id]);
       const hours = formatHoursText(s);
       const confirmingDelete = state.confirmDeleteId === s.id;
-      const reportMsg = encodeURIComponent(
-        `بلاغ تعديل من دليل مشتول:\nالخدمة: ${s.name}\nالرقم الحالي: ${s.phone}\nالمشكلة: (الرقم مش شغال / الميعاد اتغير / العنوان اتغير)`
-      );
+      const reportURL = buildServiceReportURL(s);
 
       $('modalContent').innerHTML = `
         <div class="modal-handle"></div>
@@ -1807,7 +2064,8 @@
         <div class="detail-item"><strong>العنوان:</strong> ${escapeHTML(s.address)}${dist !== null ? ` <span class="dist-badge">📍 ${escapeHTML(formatDistance(dist))}</span>` : ''}</div>
         <div class="detail-item"><strong>الرقم:</strong> <span dir="ltr">${escapeHTML(s.phone)}</span></div>
         <div class="detail-item"><strong>مواعيد العمل:</strong> ${escapeHTML(hours)}</div>
-        ${s.delivery ? '<div class="detail-item"><strong>التوصيل:</strong> متاح توصيل / خدمة منزلية ✓</div>' : ''}
+        ${s.delivery ? '<div class="detail-item"><strong>توصيل:</strong> المحل يوصّل الطلب ✓</div>' : ''}
+        ${s.homeService ? '<div class="detail-item"><strong>خدمة منزلية:</strong> مقدم الخدمة يزورك في البيت ✓</div>' : ''}
         <div class="detail-item"><strong>آخر تحديث:</strong> ${escapeHTML(s.updatedAt || 'اليوم')}</div>
         <div class="detail-actions">
           <a class="btn btn-call" href="tel:${escapeHTML(tel)}">📞 اتصال</a>
@@ -1824,13 +2082,13 @@
             </button>
           </div>
           ${local ? `<button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-copy-json="${escapeHTML(s.id)}">📋 نسخ بصيغة JSON</button>` : ''}
-          ${adminEditable && hasLocalOverride ? `<button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-reset-override="${escapeHTML(s.id)}">↩️ استرجاع بيانات النشر الأصلية</button>` : ''}
+          ${adminEditable && hasLocalOverride ? `<button type="button" class="btn btn-soft" style="width:100%; margin-top:8px;" data-reset-override="${escapeHTML(s.id)}">↩️ رجّع</button>` : ''}
         ` : ''}
         ${ADMIN_WHATSAPP_SET
-          ? `<a class="btn-danger-soft" style="display:block; text-align:center; text-decoration:none;" href="https://wa.me/${ADMIN_WHATSAPP}?text=${reportMsg}" target="_blank" rel="noopener">
+          ? `<a class="btn-danger-soft" style="display:block; text-align:center; text-decoration:none;" href="${escapeHTML(reportURL)}" target="_blank" rel="noopener">
               ⚠️ الرقم مش شغال أو الميعاد اتغير؟ بلّغنا
             </a>`
-          : `<button type="button" class="btn-danger-soft" data-action="report-unavailable">
+          : `<button type="button" class="btn-danger-soft" data-action="report-unavailable" data-report-service="${escapeHTML(s.id)}">
               ⚠️ الرقم مش شغال أو الميعاد اتغير؟ بلّغنا
             </button>`}
       `;
@@ -1871,6 +2129,7 @@
 
     function resetAddForm() {
       $('addForm').reset();
+      setFormValidationErrors([], []);
       $('fEditId').value = '';
       updateFormLocUI('', '');
       $('addFormTitle').textContent = 'أضف خدمة أو محل';
@@ -1896,6 +2155,7 @@
       else updateFormLocUI('', '');
       $('f24h').checked = Boolean(s.is24Hours);
       $('fDelivery').checked = Boolean(s.delivery);
+      $('fHomeService').checked = Boolean(s.homeService);
       $('fOpen').value = s.openHours?.open || '';
       $('fClose').value = s.openHours?.close || '';
       $('hoursRow').classList.toggle('hidden', Boolean(s.is24Hours));
@@ -2010,7 +2270,12 @@
       else if (action === 'close-modal') closeModal();
       else if (action === 'clear-filters') clearFilters();
       else if (action === 'go-add') switchTab('add');
-      else if (action === 'report-unavailable') showToast('البلاغات لسه مش مفعّلة — محتاجين رقم المسؤول');
+      else if (action === 'report-unavailable') {
+        const service = getAllServices().find((item) => item.id === actionEl.dataset.reportService || item.id === state.detailModalId);
+        const reportURL = buildServiceReportURL(service);
+        if (reportURL) window.open(reportURL, '_blank', 'noopener,noreferrer');
+        else showToast('رابط الإبلاغ غير متاح حالياً');
+      }
     });
 
     $('modalBackdrop').addEventListener('click', (e) => {
@@ -2102,10 +2367,26 @@
 
     $('exitAdminBtn').addEventListener('click', () => setAdminMode(false));
     $('exportDataBtn').addEventListener('click', exportCorrectedData);
+    $('importDataBtn').addEventListener('click', () => $('importDataFile').click());
+    $('importDataFile').addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await importSavedDataFile(file);
+      event.target.value = '';
+    });
+    $('adminUndoList').addEventListener('click', (event) => {
+      const undoButton = event.target.closest('[data-undo-override]');
+      if (!undoButton) return;
+      delete state.adminOverrides[undoButton.dataset.undoOverride];
+      safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+      render();
+      showToast('رجّعنا بيانات الخدمة المنشورة ✓');
+    });
 
     $('resetOverridesBtn').addEventListener('click', () => {
-      if (!Object.keys(state.adminOverrides).length) return;
-      if (!window.confirm('إلغاء كل التعديلات والحذوف المحلية؟')) return;
+      const count = Object.keys(state.adminOverrides).length;
+      if (!count) return;
+      if (!window.confirm(`إلغاء كل التعديلات المحلية على ${count} خدمة؟ هتضيع التغييرات اللي لسه ما اتنشرتش.`)) return;
       state.adminOverrides = {};
       safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
       render();
@@ -2164,15 +2445,41 @@
       const lng = lngRaw !== '' ? Number(lngRaw) : NaN;
       const is24Hours = $('f24h').checked;
       const delivery = $('fDelivery').checked;
-      const openVal = $('fOpen').value;
-      const closeVal = $('fClose').value;
+      const homeService = $('fHomeService').checked;
+      const openVal = $('fOpen').value.trim();
+      const closeVal = $('fClose').value.trim();
+      const existingItem = editId ? getAllServices().find((service) => service.id === editId) : null;
+      const normalizedDigits = (value) => toLatinDigits(String(value || '')).replace(/\D/g, '');
+      const phoneChanged = !existingItem || normalizedDigits(phone) !== normalizedDigits(existingItem.phone);
+      const whatsappChanged = Boolean(whatsapp && (!existingItem || normalizedDigits(whatsapp) !== normalizedDigits(existingItem.whatsapp)));
+      const validationErrors = [];
+      const invalidIds = [];
 
-      if (mapsUrlRaw && !mapsUrl) {
-        showToast('رابط خرائط جوجل لازم يبدأ بـ https://');
+      // Keep a pre-existing legacy service code untouched, but validate every new or changed number.
+      if (phoneChanged && !isValidEgyptianPhone(phone)) {
+        validationErrors.push('رقم التليفون لازم يكون موبايل أو أرضي مصري صحيح.');
+        invalidIds.push('fPhone');
+      }
+      if (whatsappChanged && !isValidEgyptianMobile(whatsapp)) {
+        validationErrors.push('رقم واتساب لازم يكون موبايل مصري صحيح.');
+        invalidIds.push('fWhatsapp');
+      }
+      if (mapsUrlRaw && !isGoogleMapsURL(mapsUrlRaw)) {
+        validationErrors.push('رابط المكان لازم يكون من خرائط Google، مثل maps.app.goo.gl أو google.com/maps.');
+        invalidIds.push('fMapsUrl');
+      }
+      if (!is24Hours && ($('fOpen').validity.badInput || $('fClose').validity.badInput || openVal || closeVal)) {
+        if ($('fOpen').validity.badInput || $('fClose').validity.badInput || !openVal || !closeVal || parseTimeToMins(openVal) === null || parseTimeToMins(closeVal) === null) {
+          validationErrors.push('اكتب وقت الفتح ووقت الإغلاق بصيغة صحيحة، أو امسح الوقتين.');
+          invalidIds.push('fOpen', 'fClose');
+        }
+      }
+      setFormValidationErrors(validationErrors, invalidIds);
+      if (validationErrors.length) {
+        $(invalidIds[0])?.focus();
         return;
       }
 
-      const existingItem = editId ? getAllServices().find((service) => service.id === editId) : null;
       const publishedEdit = Boolean(editId && state.services.some((service) => service.id === editId));
       const item = {
         ...(existingItem || {}),
@@ -2184,6 +2491,7 @@
         phone,
         is24Hours,
         delivery,
+        homeService,
         verified: existingItem ? Boolean(existingItem.verified) : false,
         updatedAt: new Date().toISOString().slice(0, 10)
       };
@@ -2213,22 +2521,25 @@
       }
 
       if (publishedEdit) {
-        const patch = {
-          name: item.name,
-          category: item.category,
-          specialty: item.specialty,
-          address: item.address,
-          phone: item.phone,
-          is24Hours: item.is24Hours,
-          delivery: item.delivery,
-          updatedAt: item.updatedAt,
-          whatsapp: item.whatsapp || null,
-          mapsUrl: item.mapsUrl || null,
-          lat: item.lat ?? null,
-          lng: item.lng ?? null,
-          openHours: item.openHours ?? null
-        };
-        state.adminOverrides[editId] = patch;
+        const base = state.services.find((service) => service.id === editId) || existingItem;
+        const editableFields = ['name', 'category', 'specialty', 'address', 'phone', 'is24Hours', 'delivery', 'homeService', 'whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours'];
+        const patch = {};
+        for (const key of editableFields) {
+          let nextValue = item[key];
+          let baseValue = base?.[key];
+          if (['is24Hours', 'delivery', 'homeService'].includes(key)) {
+            nextValue = Boolean(nextValue);
+            baseValue = Boolean(baseValue);
+          } else if (['whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours'].includes(key)) {
+            nextValue = nextValue ?? null;
+            baseValue = baseValue ?? null;
+          }
+          if (!stableDataEqual(nextValue, baseValue)) patch[key] = nextValue;
+        }
+        if (Object.keys(patch).length) patch.updatedAt = localEgyptDate();
+        else delete state.adminOverrides[editId];
+        if (Object.keys(patch).length) state.adminOverrides[editId] = patch;
+        reconcileAdminOverrides(state.services);
         safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
         state.lastSavedService = { ...existingItem, ...item };
       } else {
@@ -2245,8 +2556,9 @@
 
       const hoursLine = formatHoursText(item);
       const coordsLine = (item.lat !== undefined && item.lng !== undefined) ? `\nالإحداثيات: ${item.lat}, ${item.lng}` : '';
+      const serviceModes = [delivery ? 'توصيل: المحل يوصّل' : '', homeService ? 'خدمة منزلية: مقدم الخدمة يزور العميل' : ''].filter(Boolean).join('\n');
       const waText = encodeURIComponent(
-        `طلب إضافة خدمة جديدة في دليل مشتول:\nالاسم: ${name}\nالتصنيف: ${categoryLabel}\nالتخصص: ${specialty}\nالعنوان: ${address}\nالرقم: ${phone}${whatsapp ? `\nواتساب: ${whatsapp}` : ''}\nالمواعيد: ${hoursLine}${delivery ? '\nتوصيل / منزلي: نعم' : ''}${mapsUrl ? `\nالخريطة: ${mapsUrl}` : ''}${coordsLine}`
+        `طلب إضافة خدمة جديدة في دليل مشتول:\nالاسم: ${name}\nالتصنيف: ${categoryLabel}\nالتخصص: ${specialty}\nالعنوان: ${address}\nالرقم: ${phone}${whatsapp ? `\nواتساب: ${whatsapp}` : ''}\nالمواعيد: ${hoursLine}${serviceModes ? `\n${serviceModes}` : ''}${mapsUrl ? `\nالخريطة: ${mapsUrl}` : ''}${coordsLine}`
       );
       if (ADMIN_WHATSAPP_SET) {
         $('sendAdminWa').href = `https://wa.me/${ADMIN_WHATSAPP}?text=${waText}`;

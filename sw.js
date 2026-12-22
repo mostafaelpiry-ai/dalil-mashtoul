@@ -1,6 +1,6 @@
 /* دليل مشتول — service worker
    بيحفظ هيكل التطبيق والبيانات للأوفلاين. غيّر CACHE_VERSION مع كل نشر. */
-const CACHE_VERSION = 'dalil-mashtoul-v6-admin-preview';
+const CACHE_VERSION = 'dalil-mashtoul-v8-admin-safe';
 const SHELL = [
   './',
   './index.html',
