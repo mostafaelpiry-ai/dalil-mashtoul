@@ -1078,8 +1078,9 @@
     function safeWriteJSON(key, value) {
       try {
         localStorage.setItem(key, JSON.stringify(value));
+        return true;
       } catch {
-        // مساحة التخزين ممتلئة أو محظورة
+        return false;
       }
     }
 
@@ -1094,7 +1095,10 @@
     function safeSet(key, val) {
       try {
         localStorage.setItem(key, val);
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     const state = {
@@ -1104,6 +1108,7 @@
       adminOverrides: (() => { const value = safeReadJSON('dalil_admin_overrides', {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; })(),
       adminMode: safeGet('dalil_admin_mode') === '1',
       sourceData: null,
+      dataLoadSucceeded: false,
       favorites: Array.isArray(safeReadJSON('dalil_favorites', [])) ? safeReadJSON('dalil_favorites', []) : [],
       activeCat: 'all',
       activeFilter: 'all',
@@ -1140,6 +1145,7 @@
 
     function toLatinDigits(str = '') {
       return String(str)
+        .replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
         .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
         .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
     }
@@ -1187,12 +1193,57 @@
       return Boolean(s && typeof s.id === 'string' && s.id.startsWith('custom-'));
     }
 
+    function createUniqueCustomServiceId(reservedIds = []) {
+      const used = new Set([...state.services, ...state.customServices].map((service) => service?.id).filter(Boolean));
+      for (const id of reservedIds) if (id) used.add(id);
+      let id;
+      do {
+        const uuid = window.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+        id = `custom-${uuid}`;
+      } while (used.has(id));
+      return id;
+    }
+
+    function reconcileCustomServiceIds() {
+      const publishedIds = new Set(state.services.map((service) => service.id));
+      const used = new Set(publishedIds);
+      let changed = false;
+      const next = [];
+      for (const service of state.customServices) {
+        const id = typeof service?.id === 'string' ? service.id : '';
+        if (id && publishedIds.has(id)) {
+          changed = true;
+          continue;
+        }
+        if (!id || used.has(id)) {
+          const replacement = createUniqueCustomServiceId(used);
+          used.add(replacement);
+          changed = true;
+          next.push({ ...service, id: replacement });
+        } else {
+          used.add(id);
+          next.push(service);
+        }
+      }
+      if (!changed) return true;
+      state.customServices = next;
+      if (!safeWriteJSON('dalil_custom_services', next)) {
+        showStorageWriteFailure();
+        return false;
+      }
+      return true;
+    }
+
     function showToast(msg) {
       const t = $('toast');
       t.textContent = msg;
       t.classList.add('show');
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function showStorageWriteFailure() {
+      showToast('ما قدرناش نحفظ التغيير على الجهاز. التغيير مش هيستمر بعد إغلاق التطبيق.');
     }
 
     function parseTimeToMins(value) {
@@ -1238,6 +1289,7 @@
     function isValidEgyptianPhone(value) {
       const nsn = getEgyptianNationalNumber(value);
       if (/^1[0125]\d{8}$/.test(nsn)) return true;
+      if (/^19\d{3}$/.test(nsn)) return true;
       return Object.entries(EGYPT_LANDLINE_NSNS).some(([area, lengths]) => {
         if (!nsn.startsWith(area)) return false;
         return lengths.includes(nsn.length);
@@ -1273,6 +1325,15 @@
       return `${values.year}-${values.month}-${values.day}`;
     }
 
+    let exportFileSequence = 0;
+    function localEgyptTimestamp() {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+      const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+      exportFileSequence += 1;
+      return `${values.year}-${values.month}-${values.day}-${values.hour}${values.minute}${values.second}-${String(now.getMilliseconds()).padStart(3, '0')}-${exportFileSequence}`;
+    }
+
     function bumpDataVersion(version) {
       const match = String(version || '1.0.0').match(/^(\d+)\.(\d+)\.(\d+)(.*)$/);
       if (!match) return `${String(version || '1.0.0')}.1`;
@@ -1289,13 +1350,15 @@
     }
 
     function reconcileAdminOverrides(services = state.services) {
+      const original = state.adminOverrides;
+      const next = { ...original };
       let changed = false;
-      for (const [id, originalPatch] of Object.entries(state.adminOverrides)) {
+      for (const [id, originalPatch] of Object.entries(next)) {
         const published = services.find((service) => service.id === id);
         if (!published || !originalPatch || typeof originalPatch !== 'object') continue;
         if (originalPatch._deleted) {
           if (published.deleted === true) {
-            delete state.adminOverrides[id];
+            delete next[id];
             changed = true;
           }
           continue;
@@ -1319,13 +1382,15 @@
           }
         }
         if (!Object.keys(patch).length) {
-          delete state.adminOverrides[id];
+          delete next[id];
           changed = true;
         } else if (Object.keys(patch).length !== Object.keys(originalPatch).length) {
-          state.adminOverrides[id] = patch;
+          next[id] = patch;
         }
       }
-      if (changed) safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+      if (changed && !safeWriteJSON('dalil_admin_overrides', next)) return false;
+      state.adminOverrides = next;
+      return true;
     }
 
     function compareDataVersions(a, b) {
@@ -1360,6 +1425,10 @@
       const canRestoreOmissions = versionComparison !== null && versionComparison >= 0;
       const optionalFields = ['whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours', 'shifts', 'days', 'delivery', 'homeService', 'is24Hours', 'verified'];
       const overrides = {};
+      const publishedIds = new Set(state.services.map((service) => service.id));
+      const customServices = imported.services
+        .filter((service) => !publishedIds.has(service.id) && service.id.startsWith('custom-') && service.deleted !== true)
+        .map((service) => ({ ...service }));
       let matched = 0;
       for (const published of state.services) {
         const saved = byId.get(published.id);
@@ -1388,8 +1457,9 @@
         }
         if (Object.keys(patch).length) overrides[published.id] = patch;
       }
-      if (!matched) return { ok: false, error: 'الملف مفيهوش خدمات من الدليل الحالي، ما اتعملش أي تغيير.' };
-      return { ok: true, overrides, matched, unmatched: imported.services.length - matched };
+      const ignored = imported.services.length - matched - customServices.length;
+      if (!matched && !customServices.length) return { ok: false, error: 'الملف مفيهوش خدمات من الدليل الحالي أو خدمات مضافة محلياً، ما اتعملش أي تغيير.' };
+      return { ok: true, overrides, customServices, matched, unmatched: ignored };
     }
 
     async function importSavedDataFile(file) {
@@ -1400,17 +1470,53 @@
           showToast(result.error);
           return;
         }
-        const currentCount = Object.keys(state.adminOverrides).length;
-        if (currentCount && !window.confirm(`استرجاع الملف هيستبدل التعديلات المحلية الحالية على ${currentCount} خدمة. نكمل؟`)) return;
-        const serialized = JSON.stringify(result.overrides);
-        localStorage.setItem('dalil_admin_overrides', serialized);
-        if (localStorage.getItem('dalil_admin_overrides') !== serialized) throw new Error('storage');
+        const version = typeof imported.version === 'string' && imported.version.trim() ? imported.version.trim() : 'غير محدد';
+        const date = typeof imported.lastUpdated === 'string' && imported.lastUpdated.trim() ? imported.lastUpdated.trim() : 'غير محدد';
+        const currentOverrideCount = Object.keys(state.adminOverrides).length;
+        const currentCustomCount = state.customServices.length;
+        const overwriteNote = currentOverrideCount || currentCustomCount
+          ? `\nهيستبدل ${currentOverrideCount} تعديل محلي و${currentCustomCount} خدمة مضافة حالياً.`
+          : '';
+        const preview = `الملف: ${file.name}\nالإصدار: ${version}\nآخر تحديث: ${date}\nعدد الخدمات: ${imported.services.length}\nالتعديلات المسترجعة: ${Object.keys(result.overrides).length}\nالخدمات المضافة المسترجعة: ${result.customServices.length}${overwriteNote}\nنكمل الاسترجاع؟`;
+        if (!window.confirm(preview)) return;
+
+        const oldOverridesRaw = safeGet('dalil_admin_overrides');
+        const oldCustomRaw = safeGet('dalil_custom_services');
+        const overridesText = JSON.stringify(result.overrides);
+        const customText = JSON.stringify(result.customServices);
+        const restoreKey = (key, raw) => {
+          try {
+            if (raw === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, raw);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        if (!safeWriteJSON('dalil_admin_overrides', result.overrides)) {
+          showStorageWriteFailure();
+          return;
+        }
+        if (!safeWriteJSON('dalil_custom_services', result.customServices)) {
+          const rolledBack = restoreKey('dalil_admin_overrides', oldOverridesRaw);
+          showToast(rolledBack ? 'ما قدرناش نحفظ الاسترجاع على الجهاز، وما اتغيرش شيء.' : 'تعذر حفظ الاسترجاع بالكامل. راجع التعديلات المحلية قبل إغلاق التطبيق.');
+          return;
+        }
+        if (safeGet('dalil_admin_overrides') !== overridesText || safeGet('dalil_custom_services') !== customText) {
+          const overridesRolledBack = restoreKey('dalil_admin_overrides', oldOverridesRaw);
+          const customRolledBack = restoreKey('dalil_custom_services', oldCustomRaw);
+          showToast(overridesRolledBack && customRolledBack
+            ? 'ما قدرناش نتحقق من حفظ الاسترجاع، وما اتغيرش شيء.'
+            : 'تعذر حفظ الاسترجاع بالكامل. راجع التعديلات المحلية قبل إغلاق التطبيق.');
+          return;
+        }
         state.adminOverrides = result.overrides;
+        state.customServices = result.customServices;
         render();
-        const suffix = result.unmatched ? `، وتجاهلنا ${result.unmatched} خدمة مش موجودة في النسخة الحالية` : '';
-        showToast(`استرجعنا تعديلات ${Object.keys(result.overrides).length} خدمة${suffix} ✓`);
+        const ignoredSuffix = result.unmatched ? `، وتجاهلنا ${result.unmatched} خدمة غير معروفة` : '';
+        showToast(`استرجعنا ${Object.keys(result.overrides).length} تعديل و${result.customServices.length} خدمة مضافة${ignoredSuffix} ✓`);
       } catch {
-        showToast('ما قدرناش نقرأ الملف أو نحفظه. تأكد أنه data.json ومساحة الجهاز فيها مكان.');
+        showToast('ما قدرناش نقرأ الملف أو نحفظه. تأكد أنه JSON صحيح ومساحة الجهاز فيها مكان.');
       }
     }
 
@@ -1492,12 +1598,20 @@
       $('adminToolbar').classList.toggle('hidden', !state.adminMode);
       $('adminModeStatus').classList.toggle('hidden', !state.adminMode);
       const entries = Object.entries(state.adminOverrides);
-      const count = entries.length;
-      $('adminChangeCount').textContent = count ? `تغييرات محلية على ${count} خدمة.` : 'لا توجد تغييرات محلية.';
-      $('exportDataBtn').disabled = count === 0;
-      $('resetOverridesBtn').disabled = count === 0;
+      const overrideCount = entries.length;
+      const customCount = state.customServices.length;
+      const hasChanges = overrideCount + customCount > 0;
+      const dataReady = state.dataLoadSucceeded && Array.isArray(state.services) && state.services.length > 0;
+      const changeSummary = [];
+      if (overrideCount) changeSummary.push(`تعديلات ${overrideCount} خدمة`);
+      if (customCount) changeSummary.push(`إضافات ${customCount} خدمة`);
+      $('adminChangeCount').textContent = hasChanges
+        ? `${changeSummary.join('، ')}.${dataReady ? '' : ' التصدير متوقف لحد ما بيانات الخدمات تتحمّل.'}`
+        : 'لا توجد تغييرات محلية.';
+      $('exportDataBtn').disabled = !hasChanges || !dataReady;
+      $('resetOverridesBtn').disabled = overrideCount === 0;
       const undoList = $('adminUndoList');
-      undoList.classList.toggle('hidden', count === 0);
+      undoList.classList.toggle('hidden', overrideCount === 0);
       undoList.innerHTML = entries.map(([id, patch]) => {
         const original = state.services.find((service) => service.id === id);
         const name = original?.name || patch?.name || id;
@@ -1508,33 +1622,57 @@
 
     function setAdminMode(enabled) {
       state.adminMode = Boolean(enabled);
-      safeSet('dalil_admin_mode', state.adminMode ? '1' : '0');
+      const saved = safeSet('dalil_admin_mode', state.adminMode ? '1' : '0');
       render();
-      showToast(state.adminMode ? 'وضع الإدارة محلي على هذا الجهاز فقط' : 'تم إيقاف وضع الإدارة');
+      if (saved) showToast(state.adminMode ? 'وضع الإدارة محلي على هذا الجهاز فقط' : 'تم إيقاف وضع الإدارة');
+      else showToast(state.adminMode ? 'وضع الإدارة فعال الآن فقط، لكن ما قدرناش نحفظ تفعيله على الجهاز.' : 'اتقفل وضع الإدارة الآن، لكن ما قدرناش نحفظ التغيير على الجهاز.');
     }
 
     function exportCorrectedData() {
-      const source = state.sourceData && typeof state.sourceData === 'object' ? state.sourceData : FALLBACK_DATA;
+      if (!state.dataLoadSucceeded || !state.sourceData || !Array.isArray(state.services) || state.services.length === 0) {
+        renderAdminToolbar();
+        showToast(state.dataLoadSucceeded
+          ? 'مفيش خدمات محمّلة. التصدير متوقف عشان ما تنزّلش ملف فاضي.'
+          : 'تعذر تحميل بيانات الدليل. حدّث الصفحة قبل التصدير عشان ما تنزّلش ملف ناقص.');
+        return;
+      }
+      const customCount = state.customServices.length;
+      const changeCount = Object.keys(state.adminOverrides).length + customCount;
+      if (!changeCount) {
+        renderAdminToolbar();
+        showToast('مفيش تعديلات أو خدمات جديدة للتصدير.');
+        return;
+      }
+      const source = state.sourceData;
       const services = state.services.map((service) => {
         const patch = state.adminOverrides[service.id];
         const merged = mergeAdminOverride(service);
         if (patch && patch._deleted) {
           merged.deleted = true;
-          merged.deletedAt = patch.deletedAt || new Date().toISOString().slice(0, 10);
+          merged.deletedAt = patch.deletedAt || localEgyptDate();
         }
         return merged;
       });
+      const usedIds = new Set(services.map((service) => service.id));
+      for (const customService of state.customServices) {
+        const exportedService = { ...customService };
+        if (typeof exportedService.id !== 'string' || !exportedService.id || usedIds.has(exportedService.id)) {
+          exportedService.id = createUniqueCustomServiceId(usedIds);
+        }
+        usedIds.add(exportedService.id);
+        services.push(exportedService);
+      }
       const output = { ...source, version: bumpDataVersion(source.version), lastUpdated: localEgyptDate(), services };
       const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
       const objectURL = URL.createObjectURL(blob);
       link.href = objectURL;
-      link.download = 'data.json';
+      link.download = `data-${localEgyptTimestamp()}.json`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-      showToast(`تم تنزيل data.json وفيه ${services.length} خدمة ✓`);
+      showToast(`تم تنزيل data.json وفيه ${services.length} خدمة، منها ${customCount} خدمة مضافة ✓`);
     }
 
     function getCategoryLabel(catId) {
@@ -1551,20 +1689,25 @@
         const res = await fetch('./data.json', { cache: 'no-store' });
         if (!res.ok) throw new Error('network');
         const data = await res.json();
+        if (!data || typeof data !== 'object' || !Array.isArray(data.services)) throw new Error('data');
+        state.dataLoadSucceeded = true;
         safeWriteJSON('dalil_data_cache', data);
         state.sourceData = data;
-        state.services = Array.isArray(data.services) ? data.services : [];
+        state.services = data.services;
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
-        reconcileAdminOverrides(state.services);
+        reconcileCustomServiceIds();
+        if (!reconcileAdminOverrides(state.services)) showStorageWriteFailure();
         statusEl.textContent = `محدّث: ${data.lastUpdated || 'الآن'}`;
         if (showFeedback) showToast('تم تحديث البيانات بنجاح ✓');
       } catch {
+        state.dataLoadSucceeded = false;
         const cached = safeReadJSON('dalil_data_cache', null);
         const data = cached && typeof cached === 'object' ? cached : FALLBACK_DATA;
         state.sourceData = data;
         state.services = Array.isArray(data.services) ? data.services : [];
         state.emergency = Array.isArray(data.emergency) ? data.emergency : [];
-        reconcileAdminOverrides(state.services);
+        reconcileCustomServiceIds();
+        if (!reconcileAdminOverrides(state.services)) showStorageWriteFailure();
         statusEl.textContent = cached ? 'نسخة أوفلاين محفوظة' : 'بيانات مبدئية (أوفلاين)';
         if (showFeedback) showToast('تعمل بالنسخة المحفوظة أوفلاين');
       }
@@ -1884,16 +2027,18 @@
     }
 
     function toggleFav(id) {
-      const idx = state.favorites.indexOf(id);
-      if (idx > -1) {
-        state.favorites.splice(idx, 1);
-        showToast('تمت الإزالة من المفضلة');
-      } else {
-        state.favorites.push(id);
-        showToast('تم الحفظ في المفضلة ♥');
+      const nextFavorites = [...state.favorites];
+      const idx = nextFavorites.indexOf(id);
+      const removing = idx > -1;
+      if (removing) nextFavorites.splice(idx, 1);
+      else nextFavorites.push(id);
+      if (!safeWriteJSON('dalil_favorites', nextFavorites)) {
+        showStorageWriteFailure();
+        return;
       }
-      safeWriteJSON('dalil_favorites', state.favorites);
+      state.favorites = nextFavorites;
       render();
+      showToast(removing ? 'تمت الإزالة من المفضلة' : 'تم الحفظ في المفضلة ♥');
     }
 
     function fallbackCopy(text, okMsg) {
@@ -2156,8 +2301,9 @@
       $('f24h').checked = Boolean(s.is24Hours);
       $('fDelivery').checked = Boolean(s.delivery);
       $('fHomeService').checked = Boolean(s.homeService);
-      $('fOpen').value = s.openHours?.open || '';
-      $('fClose').value = s.openHours?.close || '';
+      const firstShift = getServiceShifts(s)[0];
+      $('fOpen').value = firstShift?.open || '';
+      $('fClose').value = firstShift?.close || '';
       $('hoursRow').classList.toggle('hidden', Boolean(s.is24Hours));
       $('addFormTitle').textContent = 'تعديل الخدمة';
       $('fSubmitBtn').textContent = 'حفظ التعديلات';
@@ -2174,19 +2320,29 @@
       }
       const isLocal = state.customServices.some((service) => service.id === id);
       if (isLocal) {
-        state.customServices = state.customServices.filter((service) => service.id !== id);
-        safeWriteJSON('dalil_custom_services', state.customServices);
+        const nextCustomServices = state.customServices.filter((service) => service.id !== id);
+        if (!safeWriteJSON('dalil_custom_services', nextCustomServices)) {
+          showStorageWriteFailure();
+          return;
+        }
+        state.customServices = nextCustomServices;
       } else if (state.adminMode && state.services.some((service) => service.id === id)) {
-        state.adminOverrides[id] = { ...(state.adminOverrides[id] || {}), _deleted: true, deletedAt: new Date().toISOString().slice(0, 10) };
-        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+        const nextOverrides = { ...state.adminOverrides, [id]: { ...(state.adminOverrides[id] || {}), _deleted: true, deletedAt: localEgyptDate() } };
+        if (!safeWriteJSON('dalil_admin_overrides', nextOverrides)) {
+          showStorageWriteFailure();
+          return;
+        }
+        state.adminOverrides = nextOverrides;
       } else {
         return;
       }
-      state.favorites = state.favorites.filter((fid) => fid !== id);
-      safeWriteJSON('dalil_favorites', state.favorites);
+      const nextFavorites = state.favorites.filter((fid) => fid !== id);
+      const favoritesSaved = nextFavorites.length === state.favorites.length || safeWriteJSON('dalil_favorites', nextFavorites);
+      state.favorites = nextFavorites;
       closeModal({ skipHistory: true });
-      showToast(isLocal ? 'تم حذف الخدمة من جهازك' : 'اتسجل الحذف محلياً، وسيظهر في ملف التصدير فقط');
       render();
+      if (!favoritesSaved) showToast('تم حذف الخدمة، لكن تعذر حفظ تحديث المفضلة على الجهاز.');
+      else showToast(isLocal ? 'تم حذف الخدمة من جهازك' : 'اتسجل الحذف محلياً، وسيظهر في ملف التصدير فقط');
     }
 
     function switchTab(tab, options = {}) {
@@ -2248,8 +2404,17 @@
 
       const resetOverride = e.target.closest('[data-reset-override]');
       if (resetOverride) {
-        delete state.adminOverrides[resetOverride.dataset.resetOverride];
-        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+        const id = resetOverride.dataset.resetOverride;
+        const service = state.services.find((item) => item.id === id);
+        const name = service?.name || id;
+        if (!window.confirm(`هترجّع بيانات ${name} المنشورة وتمسح تعديلك المحلي عليها. نكمل؟`)) return;
+        const nextOverrides = { ...state.adminOverrides };
+        delete nextOverrides[id];
+        if (!safeWriteJSON('dalil_admin_overrides', nextOverrides)) {
+          showStorageWriteFailure();
+          return;
+        }
+        state.adminOverrides = nextOverrides;
         closeModal({ skipHistory: true });
         render();
         showToast('تم استرجاع بيانات الخدمة الأصلية ✓');
@@ -2377,8 +2542,17 @@
     $('adminUndoList').addEventListener('click', (event) => {
       const undoButton = event.target.closest('[data-undo-override]');
       if (!undoButton) return;
-      delete state.adminOverrides[undoButton.dataset.undoOverride];
-      safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+      const id = undoButton.dataset.undoOverride;
+      const service = state.services.find((item) => item.id === id);
+      const name = service?.name || state.adminOverrides[id]?.name || id;
+      if (!window.confirm(`هترجّع بيانات ${name} المنشورة وتمسح تعديلك المحلي عليها. نكمل؟`)) return;
+      const nextOverrides = { ...state.adminOverrides };
+      delete nextOverrides[id];
+      if (!safeWriteJSON('dalil_admin_overrides', nextOverrides)) {
+        showStorageWriteFailure();
+        return;
+      }
+      state.adminOverrides = nextOverrides;
       render();
       showToast('رجّعنا بيانات الخدمة المنشورة ✓');
     });
@@ -2387,8 +2561,11 @@
       const count = Object.keys(state.adminOverrides).length;
       if (!count) return;
       if (!window.confirm(`إلغاء كل التعديلات المحلية على ${count} خدمة؟ هتضيع التغييرات اللي لسه ما اتنشرتش.`)) return;
+      if (!safeWriteJSON('dalil_admin_overrides', {})) {
+        showStorageWriteFailure();
+        return;
+      }
       state.adminOverrides = {};
-      safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
       render();
       showToast('تم استرجاع بيانات النشر الأصلية ✓');
     });
@@ -2396,7 +2573,9 @@
     $('themeBtn').addEventListener('click', () => {
       const nextDark = document.documentElement.getAttribute('data-theme') !== 'dark';
       applyTheme(nextDark);
-      safeSet('dalil_theme', nextDark ? 'dark' : 'light');
+      if (!safeSet('dalil_theme', nextDark ? 'dark' : 'light')) {
+        showToast('اتغير المظهر للجلسة دي فقط، لكن ما قدرناش نحفظه على الجهاز.');
+      }
     });
 
     $('f24h').addEventListener('change', (e) => {
@@ -2451,7 +2630,21 @@
       const existingItem = editId ? getAllServices().find((service) => service.id === editId) : null;
       const normalizedDigits = (value) => toLatinDigits(String(value || '')).replace(/\D/g, '');
       const phoneChanged = !existingItem || normalizedDigits(phone) !== normalizedDigits(existingItem.phone);
-      const whatsappChanged = Boolean(whatsapp && (!existingItem || normalizedDigits(whatsapp) !== normalizedDigits(existingItem.whatsapp)));
+      const whatsappChanged = !existingItem || normalizedDigits(whatsapp) !== normalizedDigits(existingItem.whatsapp);
+      const mapsChanged = !existingItem || mapsUrlRaw !== String(existingItem.mapsUrl || '').trim();
+      const originalCoords = existingItem ? getServiceCoords(existingItem) : null;
+      const normalizeCoord = (value) => {
+        if (value === null || value === undefined || String(value).trim() === '') return null;
+        const number = Number(value);
+        return Number.isFinite(number) ? Number(number.toFixed(6)) : null;
+      };
+      const coordsChanged = !existingItem
+        || normalizeCoord(latRaw) !== normalizeCoord(originalCoords?.lat)
+        || normalizeCoord(lngRaw) !== normalizeCoord(originalCoords?.lng);
+      const originalShift = existingItem ? getServiceShifts(existingItem)[0] : null;
+      const hoursChanged = !existingItem
+        || is24Hours !== Boolean(existingItem.is24Hours)
+        || (!is24Hours && (openVal !== (originalShift?.open || '') || closeVal !== (originalShift?.close || '')));
       const validationErrors = [];
       const invalidIds = [];
 
@@ -2460,11 +2653,11 @@
         validationErrors.push('رقم التليفون لازم يكون موبايل أو أرضي مصري صحيح.');
         invalidIds.push('fPhone');
       }
-      if (whatsappChanged && !isValidEgyptianMobile(whatsapp)) {
+      if (whatsapp && whatsappChanged && !isValidEgyptianMobile(whatsapp)) {
         validationErrors.push('رقم واتساب لازم يكون موبايل مصري صحيح.');
         invalidIds.push('fWhatsapp');
       }
-      if (mapsUrlRaw && !isGoogleMapsURL(mapsUrlRaw)) {
+      if (mapsChanged && mapsUrlRaw && !isGoogleMapsURL(mapsUrlRaw)) {
         validationErrors.push('رابط المكان لازم يكون من خرائط Google، مثل maps.app.goo.gl أو google.com/maps.');
         invalidIds.push('fMapsUrl');
       }
@@ -2483,7 +2676,7 @@
       const publishedEdit = Boolean(editId && state.services.some((service) => service.id === editId));
       const item = {
         ...(existingItem || {}),
-        id: editId || ('custom-' + Date.now()),
+        id: editId || createUniqueCustomServiceId(),
         name,
         category,
         specialty,
@@ -2497,60 +2690,91 @@
       };
       if (whatsapp) item.whatsapp = whatsapp;
       else delete item.whatsapp;
-      if (mapsUrl) item.mapsUrl = mapsUrl;
-      else delete item.mapsUrl;
-      if (isValidCoords(lat, lng)) {
-        item.lat = Number(lat.toFixed(6));
-        item.lng = Number(lng.toFixed(6));
-      } else {
-        const extracted = extractCoordsFromMapsUrl(mapsUrl);
-        if (extracted) {
-          item.lat = Number(extracted.lat.toFixed(6));
-          item.lng = Number(extracted.lng.toFixed(6));
+      if (mapsChanged) {
+        if (mapsUrl) item.mapsUrl = mapsUrl;
+        else delete item.mapsUrl;
+      }
+      if (coordsChanged) {
+        if (isValidCoords(lat, lng)) {
+          item.lat = Number(lat.toFixed(6));
+          item.lng = Number(lng.toFixed(6));
         } else {
-          delete item.lat;
-          delete item.lng;
+          const extracted = extractCoordsFromMapsUrl(mapsUrl || item.mapsUrl || '');
+          if (extracted) {
+            item.lat = Number(extracted.lat.toFixed(6));
+            item.lng = Number(extracted.lng.toFixed(6));
+          } else {
+            delete item.lat;
+            delete item.lng;
+          }
         }
       }
-      if (is24Hours) {
-        item.openHours = null;
-      } else if (openVal && closeVal) {
-        item.openHours = { open: openVal, close: closeVal };
-      } else {
-        item.openHours = null;
+      if (hoursChanged) {
+        if (is24Hours) {
+          item.openHours = null;
+          item.shifts = [];
+        } else if (openVal && closeVal) {
+          item.openHours = { open: openVal, close: closeVal };
+          item.shifts = [{ ...item.openHours }];
+        } else {
+          item.openHours = null;
+          item.shifts = [];
+        }
       }
 
       if (publishedEdit) {
         const base = state.services.find((service) => service.id === editId) || existingItem;
-        const editableFields = ['name', 'category', 'specialty', 'address', 'phone', 'is24Hours', 'delivery', 'homeService', 'whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours'];
-        const patch = {};
+        const nextOverrides = { ...state.adminOverrides };
+        const patch = { ...(state.adminOverrides[editId] || {}) };
+        const editableFields = ['name', 'category', 'specialty', 'address', 'phone', 'is24Hours', 'delivery', 'homeService'];
+        if (whatsappChanged) editableFields.push('whatsapp');
+        if (mapsChanged) editableFields.push('mapsUrl');
+        if (coordsChanged) editableFields.push('lat', 'lng');
+        if (hoursChanged) editableFields.push('openHours', 'shifts');
+        let edited = false;
         for (const key of editableFields) {
           let nextValue = item[key];
+          let currentValue = existingItem?.[key];
           let baseValue = base?.[key];
           if (['is24Hours', 'delivery', 'homeService'].includes(key)) {
             nextValue = Boolean(nextValue);
+            currentValue = Boolean(currentValue);
             baseValue = Boolean(baseValue);
-          } else if (['whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours'].includes(key)) {
+          } else if (['whatsapp', 'mapsUrl', 'lat', 'lng', 'openHours', 'shifts'].includes(key)) {
             nextValue = nextValue ?? null;
+            currentValue = currentValue ?? null;
             baseValue = baseValue ?? null;
           }
-          if (!stableDataEqual(nextValue, baseValue)) patch[key] = nextValue;
+          if (stableDataEqual(nextValue, currentValue)) continue;
+          edited = true;
+          if (stableDataEqual(nextValue, baseValue)) delete patch[key];
+          else patch[key] = nextValue;
         }
-        if (Object.keys(patch).length) patch.updatedAt = localEgyptDate();
-        else delete state.adminOverrides[editId];
-        if (Object.keys(patch).length) state.adminOverrides[editId] = patch;
-        reconcileAdminOverrides(state.services);
-        safeWriteJSON('dalil_admin_overrides', state.adminOverrides);
+        const hasContentChange = Object.keys(patch).some((key) => key !== 'updatedAt' && key !== 'deletedAt');
+        if (edited && hasContentChange) patch.updatedAt = localEgyptDate();
+        else if (!hasContentChange) delete patch.updatedAt;
+        if (Object.keys(patch).length) nextOverrides[editId] = patch;
+        else delete nextOverrides[editId];
+        if (edited && !safeWriteJSON('dalil_admin_overrides', nextOverrides)) {
+          showStorageWriteFailure();
+          return;
+        }
+        state.adminOverrides = nextOverrides;
         state.lastSavedService = { ...existingItem, ...item };
       } else {
+        const nextCustomServices = [...state.customServices];
         if (editId) {
-          const idx = state.customServices.findIndex((s) => s.id === editId);
-          if (idx > -1) state.customServices[idx] = item;
-          else state.customServices.unshift(item);
+          const idx = nextCustomServices.findIndex((service) => service.id === editId);
+          if (idx > -1) nextCustomServices[idx] = item;
+          else nextCustomServices.unshift(item);
         } else {
-          state.customServices.unshift(item);
+          nextCustomServices.unshift(item);
         }
-        safeWriteJSON('dalil_custom_services', state.customServices);
+        if (!safeWriteJSON('dalil_custom_services', nextCustomServices)) {
+          showStorageWriteFailure();
+          return;
+        }
+        state.customServices = nextCustomServices;
         state.lastSavedService = item;
       }
 
@@ -2569,7 +2793,9 @@
       $('afterAddBox').classList.remove('hidden');
 
       resetAddForm();
-      showToast(editId ? 'تم حفظ تعديلات الخدمة ✓' : 'تمت إضافة الخدمة على جهازك ✓');
+      showToast(editId
+        ? 'تم حفظ التعديلات المحلية على الجهاز ✓'
+        : 'تمت إضافة الخدمة على جهازك وحفظها ✓');
       render();
     });
 
@@ -2596,7 +2822,7 @@
 
     $('dismissInstallBtn').addEventListener('click', () => {
       $('installBanner').classList.add('hidden');
-      safeSet('dalil_install_dismissed', '1');
+      if (!safeSet('dalil_install_dismissed', '1')) showStorageWriteFailure();
     });
 
     const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
@@ -2606,7 +2832,7 @@
 
     $('dismissIosBtn').addEventListener('click', () => {
       $('iosInstallBanner').classList.add('hidden');
-      safeSet('dalil_install_dismissed', '1');
+      if (!safeSet('dalil_install_dismissed', '1')) showStorageWriteFailure();
     });
 
     // التحية + تغيير نص البحث التلقائي

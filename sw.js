@@ -1,6 +1,7 @@
 /* دليل مشتول — service worker
    بيحفظ هيكل التطبيق والبيانات للأوفلاين. غيّر CACHE_VERSION مع كل نشر. */
-const CACHE_VERSION = 'dalil-mashtoul-v8-admin-safe';
+const CACHE_PREFIX = 'dalil-mashtoul-';
+const CACHE_VERSION = 'dalil-mashtoul-v9-admin-safe';
 const SHELL = [
   './',
   './index.html',
@@ -23,7 +24,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -41,46 +42,54 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // فتح التطبيق: من الشبكة لو متاحة، ومن الكاش لو أوفلاين
-  if (req.mode === 'navigate') {
+  const appRoot = new URL(self.registration.scope);
+  const appRootPath = appRoot.pathname;
+  const appIndexPath = new URL('index.html', appRoot).pathname;
+  const appDataURL = new URL('data.json', appRoot);
+  const isAppNavigation = url.pathname === appRootPath || url.pathname === appIndexPath;
+
+  // Cache only this app's own page as index.html. Let a data.json navigation
+  // continue to its dedicated handler below; it must never replace the app shell.
+  if (req.mode === 'navigate' && isAppNavigation) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put('./index.html', copy));
+            caches.open(CACHE_VERSION).then((cache) => cache.put(new URL('index.html', appRoot).href, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./index.html').then((hit) => hit || caches.match('./')))
+        .catch(() => caches.match(new URL('index.html', appRoot).href).then((hit) => hit || caches.match(appRoot.href)))
     );
     return;
   }
+  if (req.mode === 'navigate' && url.pathname !== appDataURL.pathname) return;
 
-  // data.json: جديد من الشبكة، وآخر نسخة محفوظة لو أوفلاين
-  if (url.pathname.endsWith('/data.json')) {
+  // data.json: new from the network, last cached copy if offline.
+  if (url.pathname === appDataURL.pathname) {
     event.respondWith(
       fetch(req, { cache: 'no-store' })
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_VERSION).then((c) => c.put('./data.json', copy));
+            caches.open(CACHE_VERSION).then((cache) => cache.put(appDataURL.href, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./data.json'))
+        .catch(() => caches.match(appDataURL.href))
     );
     return;
   }
 
-  // باقي الملفات: الكاش الأول
+  // Other in-scope assets are cache-first.
   event.respondWith(
     caches.match(req).then((hit) => {
       if (hit) return hit;
       return fetch(req).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_VERSION).then((c) => c.put(req, copy));
+          caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy));
         }
         return res;
       });
